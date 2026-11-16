@@ -25,6 +25,10 @@ struct ContentView: View {
     @ObservedObject var volumeManager = VolumeManager.shared
     @ObservedObject var agentsModel = AgentsStateViewModel.shared
     @ObservedObject var notificationsModel = NotificationsViewModel.shared
+    @ObservedObject var activityCenter = NotchActivityCenter.shared
+    @ObservedObject var onAir = OnAirMonitor.shared
+    @ObservedObject var screenshotPeek = ScreenshotPeek.shared
+    @ObservedObject var menuBarSpace = MenuBarSpace.shared
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
     @State private var anyDropDebounceTask: Task<Void, Never>?
@@ -145,6 +149,13 @@ struct ContentView: View {
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
                             ? .black.opacity(0.7) : .clear, radius: 6
                     )
+                    // On-air light: the notch glows while another app has the camera/mic.
+                    // It swells while you speak; a notification banner borrows it for its app's colour.
+                    .shadow(
+                        color: notificationsModel.bannerGlow ?? onAir.voiceGlow ?? onAir.glow?.opacity(0.7) ?? .clear,
+                        radius: notificationsModel.bannerGlow != nil ? 10 : onAir.outerGlow != nil ? 5 : onAir.voiceGlow != nil ? 13 : 5
+                    )
+                    .shadow(color: notificationsModel.bannerGlow == nil ? onAir.outerGlow ?? .clear : .clear, radius: 16)
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
                     .opacity((isNotchHeightZero && vm.notchState == .closed) ? 0.01 : 1)
                 
@@ -353,6 +364,11 @@ struct ContentView: View {
                               .onTapGesture {
                                   NotificationCenter.default.post(name: .openAgentsPanel, object: nil)
                               }
+                      } else if let activity = activityCenter.current, vm.notchState == .closed, !vm.hideOnClosed {
+                          NotchActivityView(
+                              activity: activity, notchWidth: vm.closedNotchSize.width, height: displayClosedNotchHeight,
+                              available: menuBarSpace.freeWing(on: vm.screenUUID.flatMap { NSScreen.screen(withUUID: $0) }, notchWidth: vm.closedNotchSize.width)
+                          )
                       } else if Defaults[.enableNotificationsNotch]
                                     && Defaults[.notificationLiveActivity]
                                     && notificationsModel.showLiveActivity
@@ -432,7 +448,10 @@ struct ContentView: View {
               .zIndex(1)
             if vm.notchState == .open {
                 VStack {
-                    if let banner = notificationsModel.presentingBanner, Defaults[.enableNotificationsNotch] {
+                    if let shot = screenshotPeek.current {
+                        ScreenshotPeekView(shot: shot)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    } else if let banner = notificationsModel.presentingBanner, Defaults[.enableNotificationsNotch] {
                         NotificationBannerView(notification: banner) {
                             notificationsModel.dismissBanner()
                             NotificationCenter.default.post(name: .openNotificationsPanel, object: nil)

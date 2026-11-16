@@ -52,7 +52,9 @@ final class AgentsStateViewModel: ObservableObject {
         bridgeRunning = false
     }
 
-    func awaitClaudeDecision(rawBody: Data) async -> AgentDecision {
+    /// `sourceApp` is the bundle id of the terminal/editor Claude Code runs in
+    /// (sent by the hook script), or nil for hooks installed before that existed.
+    func awaitClaudeDecision(rawBody: Data, sourceApp: String? = nil) async -> AgentDecision {
         let payload = (try? JSONDecoder().decode(ClaudePermissionPayload.self, from: rawBody))
             ?? ClaudePermissionPayload(toolName: nil, hookEventName: nil, toolInput: nil, sessionId: nil, cwd: nil)
 
@@ -62,7 +64,10 @@ final class AgentsStateViewModel: ObservableObject {
                 let prompt = PendingClaudePrompt(id: promptID, payload: payload, continuation: continuation)
                 pendingPrompts.insert(prompt, at: 0)
 
-                if Defaults[.autoOpenAgentsOnPrompt] {
+                // You're already looking at Claude's own prompt in that app: keep
+                // the notch shut and let the closed-notch counter do the talking.
+                let userIsThere = sourceApp.map { !$0.isEmpty && $0 == NSWorkspace.shared.frontmostApplication?.bundleIdentifier } ?? false
+                if Defaults[.autoOpenAgentsOnPrompt] && !userIsThere {
                     NotificationCenter.default.post(name: .openAgentsPanel, object: nil)
                 }
 

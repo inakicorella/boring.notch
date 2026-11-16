@@ -109,8 +109,20 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     // System notification mirroring (performed by the helper via Accessibility)
     func startNotificationStream(with reply: @escaping (Bool) -> Void)
     func stopNotificationStream()
+    /// Keep macOS banners off-screen while the notch presents them instead.
+    func setNotificationBannersHidden(_ hidden: Bool)
     /// Install the Claude Code / Cursor agent hooks. Replies nil on success, else an error message.
     func installAgentHooks(port: Int, with reply: @escaping (String?) -> Void)
+    /// Raw `system_profiler SPBluetoothDataType -json` output (device names + battery levels), nil on failure.
+    func bluetoothDevices(with reply: @escaping (Data?) -> Void)
+    /// Screenshots that appeared since the previous call, as file name -> contents.
+    /// The first call only takes a baseline and replies empty.
+    func newScreenshots(with reply: @escaping ([String: Data]) -> Void)
+    /// Turn the macOS floating screenshot thumbnail off (the notch previews instead) or back on.
+    func setScreenshotThumbnailHidden(_ hidden: Bool)
+    /// How far the menu bar is occupied from each edge, in points: the frontmost app's
+    /// menus from the left, the status items from the right. -1 = unknown (no Accessibility).
+    func menuBarOccupancy(frontPID: Int32, pids: [NSNumber], with reply: @escaping (Double, Double) -> Void)
 }
 
 /*

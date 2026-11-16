@@ -138,7 +138,7 @@ final class AgentBridgeServer: @unchecked Sendable {
             return HTTPResponse(status: 200, contentType: "application/json", body: body)
 
         case ("POST", "/claude/permission"):
-            return await handleClaudePermission(body: request.body)
+            return await handleClaudePermission(body: request.body, sourceApp: request.headers["x-source-app"])
 
         case ("POST", "/cursor/edit"):
             return await handleCursorEdit(body: request.body)
@@ -148,8 +148,8 @@ final class AgentBridgeServer: @unchecked Sendable {
         }
     }
 
-    private func handleClaudePermission(body: Data) async -> HTTPResponse {
-        let decision = await AgentsStateViewModel.shared.awaitClaudeDecision(rawBody: body)
+    private func handleClaudePermission(body: Data, sourceApp: String?) async -> HTTPResponse {
+        let decision = await AgentsStateViewModel.shared.awaitClaudeDecision(rawBody: body, sourceApp: sourceApp)
         let json = ClaudeHookResponse.make(decision: decision)
         return HTTPResponse(status: 200, contentType: "application/json", body: json)
     }

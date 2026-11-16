@@ -41,6 +41,7 @@ enum AgentHooksInstaller {
         INPUT="$(cat)"
         curl -sf -X POST "http://127.0.0.1:\(port)/claude/permission" \
           -H "Content-Type: application/json" \
+          -H "X-Source-App: ${__CFBundleIdentifier:-}" \
           --data-binary "$INPUT" \
           --max-time 300 || true
         exit 0

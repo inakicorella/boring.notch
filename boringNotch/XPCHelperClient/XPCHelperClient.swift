@@ -388,6 +388,35 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    // MARK: - Notch activities
+
+    nonisolated func bluetoothDevices() async -> Data? {
+        let service = await MainActor.run { ensureRemoteService() }
+        return try? await service.withContinuation { service, continuation in
+            service.bluetoothDevices { continuation.resume(returning: $0) }
+        }
+    }
+
+    nonisolated func setScreenshotThumbnailHidden(_ hidden: Bool) async {
+        let service = await MainActor.run { ensureRemoteService() }
+        try? await service.withService { $0.setScreenshotThumbnailHidden(hidden) }
+    }
+
+    nonisolated func newScreenshots() async -> [String: Data] {
+        let service = await MainActor.run { ensureRemoteService() }
+        return (try? await service.withContinuation { service, continuation in
+            service.newScreenshots { continuation.resume(returning: $0) }
+        }) ?? [:]
+    }
+
+    /// (-1, -1) when unknown.
+    nonisolated func menuBarOccupancy(frontPID: Int32, pids: [NSNumber]) async -> (left: Double, right: Double) {
+        let service = await MainActor.run { ensureRemoteService() }
+        return (try? await service.withContinuation { service, continuation in
+            service.menuBarOccupancy(frontPID: frontPID, pids: pids) { continuation.resume(returning: (left: $0, right: $1)) }
+        }) ?? (-1, -1)
+    }
+
     // MARK: - System Notification Stream
 
     private func makeNotificationListenerInterface() -> NSXPCInterface {
@@ -451,6 +480,11 @@ final class XPCHelperClient: NSObject {
         } catch {
             return false
         }
+    }
+
+    nonisolated func setNotificationBannersHidden(_ hidden: Bool) async {
+        guard let service = await MainActor.run(body: { notificationRemoteService }) else { return }
+        try? await service.withService { $0.setNotificationBannersHidden(hidden) }
     }
 
     nonisolated func stopNotificationStream() async {

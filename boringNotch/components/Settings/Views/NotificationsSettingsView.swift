@@ -31,6 +31,11 @@ struct NotificationsSettings: View {
                 }
                 .disabled(!enableNotificationsNotch)
 
+                Defaults.Toggle(key: .hideSystemNotificationBanners) {
+                    Text("Hide the macOS banner while the notch shows it")
+                }
+                .disabled(!enableNotificationsNotch || !notificationBannerInNotch)
+
                 Defaults.Toggle(key: .notificationLiveActivity) {
                     Text("Otherwise, peek on the closed notch")
                 }
@@ -38,7 +43,7 @@ struct NotificationsSettings: View {
             } header: {
                 Text("General")
             } footer: {
-                Text("Notifications are read from macOS Notification Center as their banners appear, and are mirrored alongside the normal macOS banner rather than replacing it. Ones fully suppressed by a Focus mode won't be captured.")
+                Text("Notifications are read from macOS Notification Center as their banners appear, and still land in Notification Center. Alerts with buttons always stay on screen. Ones fully suppressed by a Focus mode won't be captured.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

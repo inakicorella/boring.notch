@@ -19,6 +19,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     case shelf
     case agents
     case notifications
+    case activities
     case mirror
     case shortcuts
     case advanced
@@ -37,6 +38,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         case .shelf: "Shelf"
         case .agents: "Agents"
         case .notifications: "Notifications"
+        case .activities: "Activities"
         case .mirror: "Mirror"
         case .shortcuts: "Shortcuts"
         case .advanced: "Advanced"
@@ -55,6 +57,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         case .shelf: "books.vertical"
         case .agents: "sparkles"
         case .notifications: "bell.badge"
+        case .activities: "timer"
         case .mirror: "camera"
         case .shortcuts: "keyboard"
         case .advanced: "gearshape.2"
@@ -106,6 +109,8 @@ struct SettingsView: View {
                     AgentsSettings()
                 case .notifications:
                     NotificationsSettings()
+                case .activities:
+                    ActivitiesSettings()
                 case .mirror:
                     MirrorSettings()
                 case .shortcuts:

@@ -67,6 +67,19 @@ struct Appearance: View {
             } header: {
                 Text("Media")
             }
+
+            Section {
+                Defaults.Toggle(key: .dropNotchOnDesktop) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Drop the notch open on the desktop")
+                        Text("While the Finder is frontmost and something is playing, the notch opens by itself, and closes again when you switch away.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Desktop")
+            }
             Section {
                 Defaults.Toggle(key: .showNotHumanFace) {
                     Text("Show cool face animation while inactive")

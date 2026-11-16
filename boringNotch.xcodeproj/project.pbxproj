@@ -163,6 +163,11 @@
 		B1FEB4992C7686630066EBBC /* PanGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FEB4982C7686630066EBBC /* PanGesture.swift */; };
 		B9D4426C8DCA5BFB95B06395 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54FF40CF9942E733FB2DD72B /* NotificationsView.swift */; };
 		DA994F779B2D4F855DB1E479 /* NotchNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1296442F997D8CF9645BB967 /* NotchNotification.swift */; };
+		81B517A15442F4F0210692DD /* NotchActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E483E8D1F47AC575DD6849BB /* NotchActivity.swift */; };
+		F65A4D4A99E30501CA4299E6 /* MeetingCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */; };
+		56B9C063F4AC377077573904 /* QuickTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */; };
+		05CB59A3116E0A3856536E95 /* ActivitySources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */; };
+		1490B1C7E5FCF122870AFB10 /* ActivitiesSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */; };
 		DED141CBBB73950BF050D01F /* NotificationsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */; };
 		E24142C9B37E84309F4E58A7 /* NotificationsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD54A82A143145F4683E333 /* NotificationsSettingsView.swift */; };
 		E39E0C6BB52D5F94910E7ECA /* CursorEditEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EFF322C2717532E988C795E /* CursorEditEvent.swift */; };
@@ -321,6 +326,11 @@
 		14FC6E4F2C7DED5600C7BEA5 /* DataTypes+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DataTypes+Extensions.swift"; sourceTree = "<group>"; };
 		20E80C83F4C158ADA0D5BA33 /* AgentsStateViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsStateViewModel.swift; sourceTree = "<group>"; };
 		4030C6ACDFDB5895AB7E8758 /* AgentsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsSettingsView.swift; sourceTree = "<group>"; };
+		E483E8D1F47AC575DD6849BB /* NotchActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotchActivity.swift; path = boringNotch/components/Activities/NotchActivity.swift; sourceTree = SOURCE_ROOT; };
+		1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetingCountdown.swift; path = boringNotch/components/Activities/MeetingCountdown.swift; sourceTree = SOURCE_ROOT; };
+		EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QuickTimer.swift; path = boringNotch/components/Activities/QuickTimer.swift; sourceTree = SOURCE_ROOT; };
+		2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ActivitySources.swift; path = boringNotch/components/Activities/ActivitySources.swift; sourceTree = SOURCE_ROOT; };
+		346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ActivitiesSettingsView.swift; path = boringNotch/components/Activities/ActivitiesSettingsView.swift; sourceTree = SOURCE_ROOT; };
 		4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationsViewModel.swift; path = boringNotch/components/Notifications/ViewModels/NotificationsViewModel.swift; sourceTree = SOURCE_ROOT; };
 		507266DA2C908E2E00A2D00D /* HoverButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverButton.swift; sourceTree = "<group>"; };
 		54FF40CF9942E733FB2DD72B /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationsView.swift; path = boringNotch/components/Notifications/Views/NotificationsView.swift; sourceTree = SOURCE_ROOT; };
@@ -362,7 +372,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		11F7485C2EC9AABA00F841DB = {
+		11F7485C2EC9AABA00F841DB /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -373,7 +383,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		112FB72F2CCF12CC0015238C /* private */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = private; sourceTree = "<group>"; };
-		11F748502EC9AABA00F841DB /* BoringNotchXPCHelper */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (11F7485C2EC9AABA00F841DB, ); explicitFileTypes = {}; explicitFolders = (); path = BoringNotchXPCHelper; sourceTree = "<group>"; };
+		11F748502EC9AABA00F841DB /* BoringNotchXPCHelper */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (11F7485C2EC9AABA00F841DB /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = BoringNotchXPCHelper; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -665,6 +675,11 @@
 				14CEF4132C5CAED300855D72 /* Products */,
 				14D031EC2C689DB70096E6A1 /* Frameworks */,
 				1296442F997D8CF9645BB967 /* NotchNotification.swift */,
+				E483E8D1F47AC575DD6849BB /* NotchActivity.swift */,
+				1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */,
+				EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */,
+				2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */,
+				346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */,
 				4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */,
 				54FF40CF9942E733FB2DD72B /* NotificationsView.swift */,
 				0CD54A82A143145F4683E333 /* NotificationsSettingsView.swift */,
@@ -1197,6 +1212,11 @@
 				11CFC6632E09918400748C80 /* MusicControllerSelectionView.swift in Sources */,
 				B1F0A0022E60000100000001 /* BrightnessManager.swift in Sources */,
 				DA994F779B2D4F855DB1E479 /* NotchNotification.swift in Sources */,
+				81B517A15442F4F0210692DD /* NotchActivity.swift in Sources */,
+				F65A4D4A99E30501CA4299E6 /* MeetingCountdown.swift in Sources */,
+				56B9C063F4AC377077573904 /* QuickTimer.swift in Sources */,
+				05CB59A3116E0A3856536E95 /* ActivitySources.swift in Sources */,
+				1490B1C7E5FCF122870AFB10 /* ActivitiesSettingsView.swift in Sources */,
 				DED141CBBB73950BF050D01F /* NotificationsViewModel.swift in Sources */,
 				B9D4426C8DCA5BFB95B06395 /* NotificationsView.swift in Sources */,
 				E24142C9B37E84309F4E58A7 /* NotificationsSettingsView.swift in Sources */,
@@ -1219,11 +1239,10 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = BoringNotchXPCHelper/BoringNotchXPCHelper.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 272;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = A744R6M9S3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BoringNotchXPCHelper/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BoringNotchXPCHelper;
@@ -1244,11 +1263,10 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = BoringNotchXPCHelper/BoringNotchXPCHelper.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 272;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = A744R6M9S3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BoringNotchXPCHelper/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BoringNotchXPCHelper;
@@ -1399,13 +1417,12 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = boringNotch/boringNotch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 272;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"boringNotch/Preview Content\"";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = A744R6M9S3;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
@@ -1466,13 +1483,12 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = boringNotch/boringNotch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 272;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"boringNotch/Preview Content\"";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = A744R6M9S3;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;

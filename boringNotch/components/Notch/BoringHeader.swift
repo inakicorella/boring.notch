@@ -12,6 +12,7 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
+    @ObservedObject var activityCenter = NotchActivityCenter.shared
     @StateObject var tvm = ShelfStateViewModel.shared
     var body: some View {
         HStack(spacing: 0) {
@@ -47,6 +48,12 @@ struct BoringHeader: View {
                         )
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else {
+                        NotchActivityActionButton()
+                        if Defaults[.quickTimers] && !NotchActivityActionButton.isShowing {
+                            headerButton("timer") {
+                                TimerInputPanel.show(on: NSScreen.screen(withUUID: coordinator.selectedScreenUUID))
+                            }
+                        }
                         if Defaults[.showMirror] {
                             Button(action: {
                                 vm.toggleCameraPreview()
@@ -107,6 +114,20 @@ struct BoringHeader: View {
         }
         .foregroundColor(.gray)
         .environmentObject(vm)
+    }
+
+    private func headerButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Capsule()
+                .fill(.black)
+                .frame(width: 30, height: 30)
+                .overlay {
+                    Image(systemName: icon)
+                        .foregroundColor(.white)
+                        .imageScale(.medium)
+                }
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     func isOSDType(_ type: SneakContentType) -> Bool {

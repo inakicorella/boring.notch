@@ -65,6 +65,41 @@ final class BoringSparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
     }
 }
 
+/// Not a static member: the workspace activation closure is Sendable and cannot
+/// reach state isolated to the detector's main actor.
+private let kFinderBundleID = "com.apple.finder"
+
+/// Publishes whether the user is "on the desktop".
+///
+/// macOS exposes no "the desktop is showing" signal, so this approximates it
+/// with "Finder owns the front-most application slot" - also true while a Finder
+/// window is focused, a deliberate trade for not polling the window list.
+@MainActor
+final class DesktopActivationDetector: ObservableObject {
+    static let shared = DesktopActivationDetector()
+
+    @Published private(set) var isOnDesktop: Bool = false
+
+    private var activationObserver: NSObjectProtocol?
+
+    private init() {
+        isOnDesktop = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == kFinderBundleID
+
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let onDesktop = app?.bundleIdentifier == kFinderBundleID
+            Task { @MainActor in
+                guard let self, self.isOnDesktop != onDesktop else { return }
+                self.isOnDesktop = onDesktop
+            }
+        }
+    }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var windows: [String: NSWindow] = [:] // UUID -> NSWindow
@@ -85,6 +120,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var dragDetectors: [String: DragDetector] = [:] // UUID -> DragDetector
     private var observers: [Any] = []
     private var agentsCancellable: AnyCancellable?
+    private var desktopCancellables: Set<AnyCancellable> = []
+    /// Notches this feature opened, so leaving the desktop never closes one the
+    /// user opened by hand.
+    private var autoOpenedNotches: Set<ObjectIdentifier> = []
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false
@@ -289,7 +328,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     private func presentNotificationBanner() {
         guard Defaults[.enableNotificationsNotch], Defaults[.notificationBannerInNotch] else { return }
+        openBriefly(for: max(2.0, Defaults[.notificationBannerDuration]))
+    }
 
+    /// Opens the notch for a banner-like moment (notification, screenshot preview).
+    @MainActor
+    private func openBriefly(for duration: TimeInterval) {
         let viewModel = viewModelUnderMouse()
         _ = viewModel.open()
 
@@ -298,7 +342,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // banner is cleared by the view model only *after* the notch has closed, so
         // the collapse animation never reveals the underlying tab (e.g. Now Playing).
         closeNotchTask?.cancel()
-        let duration = max(2.0, Defaults[.notificationBannerDuration])
         closeNotchTask = Task { [weak viewModel] in
             try? await Task.sleep(for: .seconds(duration))
             // Cancelled (e.g. the banner was tapped to open the panel): the sleep
@@ -306,6 +349,34 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let viewModel, !viewModel.isMouseHovering() else { return }
+                withAnimation(.smooth) { viewModel.close() }
+            }
+        }
+    }
+
+    /// A minute before a meeting: open the notch on the mirror for a quick look,
+    /// then put everything back. Skipped when the mirror is off, unauthorised,
+    /// already showing, or the camera is busy (you're already on the call).
+    @MainActor
+    private func peekWebcam() {
+        let webcam = WebcamManager.shared
+        guard Defaults[.showMirror], webcam.cameraAvailable, !webcam.isSessionRunning,
+              webcam.refreshAuthorizationStatus() == .authorized,
+              OnAirMonitor.shared.glow != .green else { return }
+
+        let viewModel = viewModelUnderMouse()
+        guard viewModel.notchState == .closed else { return }
+        withAnimation(.smooth) { coordinator.currentView = .home }
+        guard viewModel.open() else { return }
+        viewModel.toggleCameraPreview()
+
+        closeNotchTask?.cancel()
+        closeNotchTask = Task { [weak viewModel] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let viewModel, !viewModel.isMouseHovering() else { return }
+                if webcam.isSessionRunning { viewModel.toggleCameraPreview() }
                 withAnimation(.smooth) { viewModel.close() }
             }
         }
@@ -321,6 +392,57 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+
+    // MARK: - Drop the notch open on the desktop
+
+    private func desktopNotchModels() -> [BoringViewModel] {
+        Defaults[.showOnAllDisplays] ? Array(viewModels.values) : [vm]
+    }
+
+    /// Open the notch while the desktop is frontmost and something is playing,
+    /// and close it again on the way out.
+    @MainActor
+    private func refreshDesktopNotch() {
+        let shouldDrop = Defaults[.dropNotchOnDesktop]
+            && DesktopActivationDetector.shared.isOnDesktop
+            && MusicManager.shared.isPlaying
+
+        for model in desktopNotchModels() {
+            let id = ObjectIdentifier(model)
+
+            if shouldDrop {
+                guard model.notchState == .closed else { continue }
+                withAnimation(.smooth) { coordinator.currentView = .home }
+                if model.open() { autoOpenedNotches.insert(id) }
+            } else if autoOpenedNotches.remove(id) != nil, model.notchState == .open {
+                withAnimation(.smooth) { model.close() }
+            }
+        }
+    }
+
+    @MainActor
+    private func observeDesktopNotch() {
+        DesktopActivationDetector.shared.$isOnDesktop
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refreshDesktopNotch() }
+            }
+            .store(in: &desktopCancellables)
+
+        MusicManager.shared.$isPlaying
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refreshDesktopNotch() }
+            }
+            .store(in: &desktopCancellables)
+
+        Defaults.publisher(.dropNotchOnDesktop)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refreshDesktopNotch() }
+            }
+            .store(in: &desktopCancellables)
+    }
 
     private func createBoringNotchWindow(for screen: NSScreen, with viewModel: BoringViewModel) -> NSWindow {
         let rect = NSRect(x: 0, y: 0, width: windowSize.width, height: windowSize.height)
@@ -371,6 +493,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+
+        observeDesktopNotch()
+        ActivitySources.start()
 
         NotificationCenter.default.addObserver(
             self,
@@ -441,6 +566,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 guard Defaults[.enableNotificationsNotch] else { return }
                 self?.openPanel(.notifications)
             }
+        })
+
+        observers.append(NotificationCenter.default.addObserver(
+            forName: Notification.Name.presentScreenshotPeek, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.openBriefly(for: ScreenshotPeek.duration) }
+        })
+
+        observers.append(NotificationCenter.default.addObserver(
+            forName: Notification.Name.peekWebcam, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.peekWebcam() }
         })
 
         observers.append(NotificationCenter.default.addObserver(

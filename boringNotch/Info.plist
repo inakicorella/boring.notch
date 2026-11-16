@@ -13,6 +13,12 @@
 	<string>Boring Notch</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
+	<key>NSLocationUsageDescription</key>
+	<string>boring.notch uses your approximate location to warn you when rain is about to start.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>boring.notch uses your approximate location to warn you when rain is about to start.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>boring.notch listens to the microphone level during calls so the notch can pulse while you speak. Nothing is recorded or sent anywhere.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>boring.notch analyzes audio from your music app to draw a real-time waveform in the notch. Audio is processed locally and never leaves your Mac.</string>
 	<key>SUEnableDownloaderService</key>

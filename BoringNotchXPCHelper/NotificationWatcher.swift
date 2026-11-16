@@ -41,7 +41,13 @@ final class NotificationWatcher {
     /// to perform synchronously from any thread.
     private let queue = DispatchQueue(label: "BoringNotchXPCHelper.notificationWatcher")
     private var pollTimer: DispatchSourceTimer?
-    private let pollInterval: TimeInterval = 0.5
+    // Fast enough to catch a banner while it is still sliding in, so hiding it isn't a visible flash.
+    private let pollInterval: TimeInterval = 0.2
+
+    /// When true, the window holding macOS banners is parked off-screen: the notch
+    /// shows them instead, and they still land in Notification Center as usual.
+    static var hideBanners = false
+    private static let parked = CGPoint(x: 30000, y: 30000)
 
     /// Signatures with the time last seen on screen. Refreshed every scan, so a
     /// banner that lingers (Alert style) is never re-emitted while it's visible.
@@ -127,7 +133,9 @@ final class NotificationWatcher {
 
         guard let windows = copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { return }
         for window in windows {
-            for group in notificationGroups(in: window) {
+            let groups = notificationGroups(in: window)
+            park(window, hasBanners: !groups.isEmpty)
+            for group in groups {
                 guard let observed = parseGroup(group) else { continue }
 
                 let isNew = seen[observed.signature] == nil
@@ -135,6 +143,29 @@ final class NotificationWatcher {
                 if isNew { onNotification?(observed) }
             }
         }
+    }
+
+    /// Moves the banner window off-screen (or back). The window only lives while
+    /// banners are up; macOS makes a fresh one, in place, for the next batch.
+    // shortcut: Notification Center opened at the instant a banner lands may be parked too (reopening it fixes it), upgrade if that is ever seen.
+    private func park(_ window: AXUIElement, hasBanners: Bool) {
+        guard let value = copyAttr(window, kAXPositionAttribute) else { return }
+        var position = CGPoint.zero
+        AXValueGetValue(value as! AXValue, .cgPoint, &position)
+        let isParked = position == Self.parked
+        // Alerts carry buttons the notch can't offer, so they must stay reachable.
+        let shouldPark = Self.hideBanners && hasBanners && !hasAlert(in: window)
+        guard shouldPark != isParked else { return }
+        var target = shouldPark ? Self.parked : CGPoint.zero
+        if let axValue = AXValueCreate(.cgPoint, &target) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, axValue)
+        }
+    }
+
+    private func hasAlert(in element: AXUIElement, depth: Int = 0) -> Bool {
+        if depth > 12 { return false }
+        if str(element, kAXSubroleAttribute) == "AXNotificationCenterAlert" { return true }
+        return (copyAttr(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).contains { hasAlert(in: $0, depth: depth + 1) }
     }
 
     /// Notification banners are AXGroups with subrole "AXNotificationCenterBanner".

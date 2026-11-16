@@ -326,7 +326,28 @@ extension Defaults.Keys {
     static let notificationLiveActivity = Key<Bool>("notificationLiveActivity", default: true)
     /// When true, an incoming notification briefly opens the notch to present a banner.
     static let notificationBannerInNotch = Key<Bool>("notificationBannerInNotch", default: true)
+    static let hideSystemNotificationBanners = Key<Bool>("hideSystemNotificationBanners", default: true)
     static let notificationBannerDuration = Key<Double>("notificationBannerDuration", default: 5.0)
+
+    // MARK: Activities (closed-notch live activities)
+    static let meetingCountdown = Key<Bool>("meetingCountdown", default: true)
+    static let meetingWebcamPeek = Key<Bool>("meetingWebcamPeek", default: true)
+    static let quickTimers = Key<Bool>("quickTimers", default: true)
+    static let deviceActivities = Key<Bool>("deviceActivities", default: true)
+    static let verificationCodePill = Key<Bool>("verificationCodePill", default: true)
+    static let onAirIndicator = Key<Bool>("onAirIndicator", default: true)
+    static let voiceActivityGlow = Key<Bool>("voiceActivityGlow", default: true)
+    static let downloadProgress = Key<Bool>("downloadProgress", default: true)
+    static let morningGreeting = Key<Bool>("morningGreeting", default: true)
+    static let lastMorningGreeting = Key<String>("lastMorningGreeting", default: "")
+    /// Off by default: these two ask for a new permission (Location / Desktop folder).
+    static let rainAlerts = Key<Bool>("rainAlerts", default: false)
+    static let screenshotsToShelf = Key<Bool>("screenshotsToShelf", default: false)
+
+    // MARK: Desktop
+    /// When true, the notch drops open by itself while the desktop is frontmost
+    /// and something is playing, and closes again when you leave the desktop.
+    static let dropNotchOnDesktop = Key<Bool>("dropNotchOnDesktop", default: false)
     
     // MARK: Calendar
     static let calendarSelectionState = Key<CalendarSelectionState>("calendarSelectionState", default: .all)

@@ -18,7 +18,11 @@ final class NotificationsViewModel: ObservableObject {
     /// Transiently true right after a notification arrives, to drive the closed-notch peek.
     @Published private(set) var showLiveActivity = false
     /// The notification currently being presented as an in-notch banner (nil = none).
-    @Published private(set) var presentingBanner: NotchNotification?
+    @Published private(set) var presentingBanner: NotchNotification? {
+        didSet { if presentingBanner == nil { bannerGlow = nil } }
+    }
+    /// The presenting banner's app colour: the notch glows in it while the banner is up.
+    @Published private(set) var bannerGlow: Color?
 
     private let maxNotifications = 40
     private let liveActivityDuration: TimeInterval = 5
@@ -29,7 +33,18 @@ final class NotificationsViewModel: ObservableObject {
     var latest: NotchNotification? { notifications.first }
     var hasNotifications: Bool { !notifications.isEmpty }
 
-    private init() {}
+    private var hideBannersObserver: AnyCancellable?
+
+    private init() {
+        hideBannersObserver = Defaults.publisher(keys: .hideSystemNotificationBanners, .notificationBannerInNotch, options: [])
+            .sink { [weak self] in self?.syncHiddenBanners() }
+    }
+
+    /// macOS banners are only hidden while the notch really presents them itself.
+    private func syncHiddenBanners() {
+        let hidden = Defaults[.hideSystemNotificationBanners] && Defaults[.notificationBannerInNotch]
+        Task { await XPCHelperClient.shared.setNotificationBannersHidden(hidden) }
+    }
 
     func startStreamIfNeeded() {
         guard Defaults[.enableNotificationsNotch] else {
@@ -43,6 +58,7 @@ final class NotificationsViewModel: ObservableObject {
             let started = await XPCHelperClient.shared.startNotificationStream(listener: listener)
             await MainActor.run {
                 self.streamRunning = started
+                if started { self.syncHiddenBanners() }
                 if !started {
                     // Reset so a later retry can re-establish the stream.
                     self.listener = nil
@@ -97,6 +113,8 @@ final class NotificationsViewModel: ObservableObject {
             notifications = Array(notifications.prefix(maxNotifications))
         }
 
+        ActivitySources.offerVerificationCode(from: notification)
+
         // Preferred presentation: briefly open the notch to show a banner.
         if Defaults[.notificationBannerInNotch] {
             presentBanner(notification)
@@ -118,6 +136,12 @@ final class NotificationsViewModel: ObservableObject {
 
     private func presentBanner(_ notification: NotchNotification) {
         withAnimation(.smooth) { presentingBanner = notification }
+        notification.appIcon?.averageColor { [weak self] color in
+            Task { @MainActor in
+                guard let self, self.presentingBanner?.id == notification.id, let color else { return }
+                withAnimation(.smooth) { self.bannerGlow = Self.vivid(color) }
+            }
+        }
         NotificationCenter.default.post(name: .presentNotificationBanner, object: nil)
         bannerTask?.cancel()
         let duration = max(2.0, Defaults[.notificationBannerDuration]) + bannerCloseSettle
@@ -126,6 +150,12 @@ final class NotificationsViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
             await MainActor.run { self?.presentingBanner = nil }
         }
+    }
+
+    /// An icon's average is muddy: keep its hue, push it bright. Grey icons glow white.
+    private static func vivid(_ color: NSColor) -> Color {
+        guard let rgb = color.usingColorSpace(.sRGB), rgb.saturationComponent > 0.12 else { return .white }
+        return Color(hue: rgb.hueComponent, saturation: max(rgb.saturationComponent, 0.65), brightness: max(rgb.brightnessComponent, 0.9))
     }
 
     /// Dismiss the presenting banner immediately (e.g. user interaction).

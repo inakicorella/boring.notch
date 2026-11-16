@@ -403,6 +403,10 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    @objc func setNotificationBannersHidden(_ hidden: Bool) {
+        NotificationWatcher.hideBanners = hidden
+    }
+
     @objc func stopNotificationStream() {
         stopNotificationStream(reason: nil)
     }
@@ -440,6 +444,27 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             reply(nil)
         } catch {
             reply(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Notch activities
+
+    @objc func bluetoothDevices(with reply: @escaping (Data?) -> Void) {
+        DispatchQueue.global(qos: .utility).async { reply(ActivityHelpers.bluetoothDevices()) }
+    }
+
+    @objc func setScreenshotThumbnailHidden(_ hidden: Bool) {
+        UserDefaults(suiteName: "com.apple.screencapture")?.set(!hidden, forKey: "show-thumbnail")
+    }
+
+    @objc func newScreenshots(with reply: @escaping ([String: Data]) -> Void) {
+        DispatchQueue.global(qos: .utility).async { reply(ActivityHelpers.newScreenshots()) }
+    }
+
+    @objc func menuBarOccupancy(frontPID: Int32, pids: [NSNumber], with reply: @escaping (Double, Double) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            let result = ActivityHelpers.menuBarOccupancy(frontPID: frontPID, pids: pids.map(\.int32Value))
+            reply(result.left, result.right)
         }
     }
 
