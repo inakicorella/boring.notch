@@ -24,8 +24,12 @@ struct ObservedNotification {
     let body: String
     let postedAt: Date
 
-    /// Content signature used to de-duplicate repeated reads of the same banner.
-    var signature: String { "\(appName)\u{1}\(title)\u{1}\(subtitle)\u{1}\(body)" }
+    /// The banner's own identifier (a fresh UUID per banner), "" when unavailable.
+    var bannerID = ""
+
+    /// Signature used to de-duplicate repeated reads of the same banner. It
+    /// includes the banner's identity, so the same text arriving again is new.
+    var signature: String { "\(bannerID)\u{1}\(appName)\u{1}\(title)\u{1}\(subtitle)\u{1}\(body)" }
 }
 
 private let kNotificationCenterBundleID = "com.apple.notificationcenterui"
@@ -46,8 +50,19 @@ final class NotificationWatcher {
 
     /// When true, the window holding macOS banners is parked off-screen: the notch
     /// shows them instead, and they still land in Notification Center as usual.
-    static var hideBanners = false
+    static var hideBanners: Bool {
+        get { flagLock.withLock { hidden } }
+        set { flagLock.withLock { hidden = newValue } }
+    }
+    private static let flagLock = NSLock()
+    nonisolated(unsafe) private static var hidden = false
+    /// The window parked right now. It drops out of the window list when its banner
+    /// ends, so it is kept here to be put back.
+    private var parkedWindow: AXUIElement?
     private static let parked = CGPoint(x: 30000, y: 30000)
+    /// Where the banner window was before it was parked, to put it back.
+    private var home = CGPoint.zero
+    private var ticks = 0
 
     /// Signatures with the time last seen on screen. Refreshed every scan, so a
     /// banner that lingers (Alert style) is never re-emitted while it's visible.
@@ -90,6 +105,11 @@ final class NotificationWatcher {
     }
 
     private func stopLocked() {
+        // Bring back any banner that is parked right now.
+        if let appElement, let windows = copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] {
+            for window in windows { park(window, hasBanners: false) }
+        }
+        unparkLeftover()
         isStarted = false
         pollTimer?.cancel()
         pollTimer = nil
@@ -104,6 +124,9 @@ final class NotificationWatcher {
             appElement = nil
             _ = attachToNotificationCenter()
         }
+        // The fast pace only matters for catching a banner to hide; mirroring alone reads every third tick.
+        ticks += 1
+        guard Self.hideBanners || ticks % 3 == 0 else { return }
         scanAndEmit()
     }
 
@@ -132,8 +155,11 @@ final class NotificationWatcher {
         pruneSeen()
 
         guard let windows = copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { return }
+        var showing = false
+        defer { if !showing { unparkLeftover() } } // the banner ended while its window was away
         for window in windows {
             let groups = notificationGroups(in: window)
+            showing = showing || !groups.isEmpty
             park(window, hasBanners: !groups.isEmpty)
             for group in groups {
                 guard let observed = parseGroup(group) else { continue }
@@ -145,8 +171,8 @@ final class NotificationWatcher {
         }
     }
 
-    /// Moves the banner window off-screen (or back). The window only lives while
-    /// banners are up; macOS makes a fresh one, in place, for the next batch.
+    /// Moves the banner window off-screen (or back). macOS puts the window back in
+    /// place each time it presents a new batch of banners.
     // shortcut: Notification Center opened at the instant a banner lands may be parked too (reopening it fixes it), upgrade if that is ever seen.
     private func park(_ window: AXUIElement, hasBanners: Bool) {
         guard let value = copyAttr(window, kAXPositionAttribute) else { return }
@@ -156,10 +182,21 @@ final class NotificationWatcher {
         // Alerts carry buttons the notch can't offer, so they must stay reachable.
         let shouldPark = Self.hideBanners && hasBanners && !hasAlert(in: window)
         guard shouldPark != isParked else { return }
-        var target = shouldPark ? Self.parked : CGPoint.zero
+        if shouldPark { home = position }
+        parkedWindow = shouldPark ? window : nil
+        move(window, to: shouldPark ? Self.parked : home)
+    }
+
+    private func move(_ window: AXUIElement, to point: CGPoint) {
+        var target = point
         if let axValue = AXValueCreate(.cgPoint, &target) {
             AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, axValue)
         }
+    }
+
+    private func unparkLeftover() {
+        if let parkedWindow { move(parkedWindow, to: home) }
+        parkedWindow = nil
     }
 
     private func hasAlert(in element: AXUIElement, depth: Int = 0) -> Bool {
@@ -218,7 +255,8 @@ final class NotificationWatcher {
             title: title,
             subtitle: subtitle,
             body: body,
-            postedAt: Date()
+            postedAt: Date(),
+            bannerID: str(group, kAXIdentifierAttribute) ?? ""
         )
     }
 

@@ -32,6 +32,7 @@ class BoringViewModel: NSObject, ObservableObject {
     @Published var isBatteryPopoverActive: Bool = false
 
     @Published var screenUUID: String?
+    weak var window: NSWindow?
 
     @Published var notchSize: CGSize = getClosedNotchSize()
     @Published var closedNotchSize: CGSize = getClosedNotchSize()

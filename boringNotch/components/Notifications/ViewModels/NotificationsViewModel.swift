@@ -135,6 +135,7 @@ final class NotificationsViewModel: ObservableObject {
     private let bannerCloseSettle: TimeInterval = 0.55
 
     private func presentBanner(_ notification: NotchNotification) {
+        bannerGlow = nil // never inherit the previous banner's colour
         withAnimation(.smooth) { presentingBanner = notification }
         notification.appIcon?.averageColor { [weak self] color in
             Task { @MainActor in

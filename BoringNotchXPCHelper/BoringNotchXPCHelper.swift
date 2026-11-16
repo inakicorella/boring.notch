@@ -454,7 +454,19 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     }
 
     @objc func setScreenshotThumbnailHidden(_ hidden: Bool) {
-        UserDefaults(suiteName: "com.apple.screencapture")?.set(!hidden, forKey: "show-thumbnail")
+        // Remember what the user had, and put exactly that back.
+        let capture = UserDefaults(suiteName: "com.apple.screencapture")
+        let own = UserDefaults.standard
+        let savedKey = "savedScreenshotThumbnail"
+        if hidden {
+            if own.object(forKey: savedKey) == nil {
+                own.set(capture?.object(forKey: "show-thumbnail") as? Bool ?? true, forKey: savedKey)
+            }
+            capture?.set(false, forKey: "show-thumbnail")
+        } else if let saved = own.object(forKey: savedKey) as? Bool {
+            capture?.set(saved, forKey: "show-thumbnail")
+            own.removeObject(forKey: savedKey)
+        }
     }
 
     @objc func newScreenshots(with reply: @escaping ([String: Data]) -> Void) {

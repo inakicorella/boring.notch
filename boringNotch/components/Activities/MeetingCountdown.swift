@@ -43,7 +43,9 @@ final class MeetingCountdown {
             guard (try? await service.requestAccess(to: .event)) == true else { return }
         }
         let now = Date()
-        let ids = await service.calendars().filter { !$0.isReminder }.map(\.id)
+        // Only the calendars ticked in Settings → Calendar.
+        var ids = await service.calendars().filter { !$0.isReminder }.map(\.id)
+        if case .selected(let chosen) = Defaults[.calendarSelectionState] { ids = ids.filter(chosen.contains) }
         let dayStart = Calendar.current.startOfDay(for: now)
         todaysEvents = await service.events(from: dayStart, to: dayStart.addingTimeInterval(86_400), calendars: ids)
             .filter { $0.type.isEvent && !$0.isAllDay && $0.attendance != .declined }
@@ -79,7 +81,8 @@ final class MeetingCountdown {
                 actionLabel: join == nil ? "Open" : "Join",
                 action: { NSWorkspace.shared.open(join ?? event.calendarAppURL() ?? URL(string: "ical://")!) }
             ))
-            if seconds <= 60, Defaults[.meetingWebcamPeek], peeked.insert(event.id).inserted {
+            // Only before a call: the camera coming on ahead of a dentist appointment is just alarming.
+            if seconds <= 60, Defaults[.meetingWebcamPeek], event.isMeeting || join != nil, peeked.insert(event.id).inserted {
                 NotificationCenter.default.post(name: .peekWebcam, object: nil)
             }
         } else if let event = running {

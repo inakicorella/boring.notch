@@ -11,6 +11,7 @@ import AVFoundation
 import CoreAudio
 import CoreLocation
 import CoreMediaIO
+import DiskArbitration
 import Defaults
 import SwiftUI
 
@@ -35,22 +36,36 @@ enum ActivitySources {
         assert(verificationCode(in: "Your code is 482913") == "482913")
         assert(verificationCode(in: "G-123 456 es tu código de verificación") == "123456")
         assert(verificationCode(in: "Lunch at 1230?") == nil)
+        assert(verificationCode(in: "Verify your code before \(Calendar.current.component(.year, from: Date()))") == nil)
         assert(MeetingCountdown.joinURL(in: "Join: https://us02web.zoom.us/j/123?pwd=x.") != nil)
         assert(MeetingCountdown.joinURL(in: "https://example.com/agenda") == nil)
         #endif
 
+        _ = QuickTimers.shared // picks up timers that were running before a restart
         MeetingCountdown.shared.start()
         OnAirMonitor.shared.start()
         observeDevices()
 
         DownloadActivity.shared.start()
-        PointerTracker.shared.start()
-        every(1) { await pollScreenshots() }
+        Task {
+            // The mouse monitors only exist while the droop is switched on.
+            for await enabled in Defaults.updates(.pointerDroop) {
+                if enabled { PointerTracker.shared.start() } else { PointerTracker.shared.stop() }
+            }
+        }
+        Task {
+            // Ask for the forecast (and Location) as soon as the toggle goes on, not at the next tick.
+            for await enabled in Defaults.updates(.rainAlerts, initial: false) where enabled { rain.check() }
+        }
         Task {
             // The notch preview replaces the macOS floating thumbnail; give it back when turned off.
             var hidden = false
             for await enabled in Defaults.updates(.screenshotsToShelf) where enabled != hidden {
                 hidden = enabled
+                screenshotTimer?.invalidate()
+                screenshotTimer = !enabled ? nil : Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                    Task { @MainActor in await pollScreenshots() }
+                }
                 await XPCHelperClient.shared.setScreenshotThumbnailHidden(enabled)
             }
         }
@@ -80,12 +95,28 @@ enum ActivitySources {
     private static var connectedBluetooth: Set<String>?
     private static var warnedLowBattery: Set<String> = []
 
+    private static var quietVolumes: Set<String> = []
+
+    private static func isDiskImage(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        if (try? url.resourceValues(forKeys: [.volumeIsBrowsableKey]))?.volumeIsBrowsable == false { return true }
+        guard let session = DASessionCreate(kCFAllocatorDefault),
+              let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+              let info = DADiskCopyDescription(disk) as? [String: Any] else { return false }
+        return info[kDADiskDescriptionDeviceModelKey as String] as? String == "Disk Image"
+    }
+
     private static func observeDevices() {
+        _ = screenCount // take the baseline now, not inside the first change notification
         let workspace = NSWorkspace.shared.notificationCenter
         for (name, detail) in [(NSWorkspace.didMountNotification, "Connected"), (NSWorkspace.didUnmountNotification, "Ejected")] {
             workspace.addObserver(forName: name, object: nil, queue: .main) { note in
                 let volume = note.userInfo?[NSWorkspace.localizedVolumeNameUserInfoKey] as? String ?? "Drive"
+                let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
                 Task { @MainActor in
+                    // Installer images and simulator runtimes are not drives being plugged in.
+                    if name == NSWorkspace.didMountNotification, isDiskImage(url) { quietVolumes.insert(volume) }
+                    if name == NSWorkspace.didUnmountNotification ? quietVolumes.remove(volume) != nil : quietVolumes.contains(volume) { return }
                     guard Defaults[.deviceActivities] else { return }
                     announce("drive", icon: "externaldrive.fill", volume, detail)
                 }
@@ -96,6 +127,10 @@ enum ActivitySources {
                 try? await Task.sleep(for: .seconds(5))
                 greetIfMorning()
             }
+        }
+        // Waking to the lock screen: greet once you are actually in.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in
+            Task { @MainActor in greetIfMorning() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in
@@ -130,7 +165,11 @@ enum ActivitySources {
         for entry in controller["device_connected"] as? [[String: Any]] ?? [] {
             for (name, info) in entry { connected[name] = info as? [String: String] ?? [:] }
         }
-        defer { connectedBluetooth = Set(connected.keys) }
+        // Only devices whose battery could be read count as seen: one that connects
+        // before its levels are ready still gets announced on the next check.
+        defer {
+            connectedBluetooth = Set(connected.filter { _, info in info.keys.contains { $0.hasPrefix("device_batteryLevel") } }.keys)
+        }
 
         func level(_ info: [String: String], _ key: String) -> Int? {
             info["device_batteryLevel\(key)"].flatMap { Int($0.replacingOccurrences(of: "%", with: "")) }
@@ -181,13 +220,21 @@ enum ActivitySources {
         let digits = #"(?<![\d.,:/$€])(\d{3}[- ]\d{3}|\d{4,8})(?![.,:/-]?\d)"#
         guard text.range(of: keyword, options: [.regularExpression, .caseInsensitive]) != nil,
               let range = text.range(of: digits, options: .regularExpression) else { return nil }
-        return text[range].filter(\.isNumber)
+        let code = text[range].filter(\.isNumber)
+        // "Verify before 2026" is a year, not a code.
+        if code.count == 4, let number = Int(code), abs(number - Calendar.current.component(.year, from: Date())) <= 1 { return nil }
+        return code
     }
 
     // MARK: - Screenshots → shelf
 
+    private static var pollingScreenshots = false
+    private static var screenshotTimer: Timer?
+
     private static func pollScreenshots() async {
-        guard Defaults[.screenshotsToShelf] else { return }
+        guard Defaults[.screenshotsToShelf], !pollingScreenshots else { return }
+        pollingScreenshots = true
+        defer { pollingScreenshots = false }
         for (name, data) in await XPCHelperClient.shared.newScreenshots() {
             guard let url = await TemporaryFileStorageService.shared.createTempFile(for: .data(data, suggestedName: name)) else { continue }
             if Defaults[.boringShelf], let bookmark = try? Bookmark(url: url) {
@@ -201,14 +248,16 @@ enum ActivitySources {
 
     private static func greetIfMorning() {
         let now = Date()
-        let today = now.formatted(.iso8601.year().month().day())
-        guard Defaults[.morningGreeting], (5..<12).contains(Calendar.current.component(.hour, from: now)),
+        // The day in local time, to match the local-hour check below.
+        let today = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        guard !locked, Defaults[.morningGreeting], (5..<12).contains(Calendar.current.component(.hour, from: now)),
               Defaults[.lastMorningGreeting] != today else { return }
         Defaults[.lastMorningGreeting] = today
         Task {
             await MeetingCountdown.shared.reload()
             let ahead = MeetingCountdown.shared.todaysEvents.filter { $0.start > now }
-            let text = ahead.isEmpty ? "Good morning" : "Morning · \(ahead.count) meeting\(ahead.count == 1 ? "" : "s")"
+            let text = ahead.isEmpty ? "Good morning" : "Morning · \(ahead.count) event\(ahead.count == 1 ? "" : "s")"
             let first = ahead.first.map { "first \($0.start.formatted(date: .omitted, time: .shortened))" }
             announce(
                 "morning", icon: rain.rainLaterToday ? "cloud.rain.fill" : "sun.max.fill", tint: rain.rainLaterToday ? .cyan : .yellow,
@@ -365,8 +414,15 @@ final class OnAirMonitor: ObservableObject {
             }
             return
         }
+        // The engine opens the default input. If the call uses another mic, opening
+        // this one would switch on a second microphone (and drop AirPods to call quality).
+        guard Self.defaultInputIsRunning() else { return }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { return }
+        micLoud = false
+        micStrong = false
+        incomingLoud = false
+        voice = nil
         var gate = LoudGate(ratio: 3, minimum: 0.004)
         // On speakers the mic also hears the call, more quietly than your own voice:
         // while the call is playing, only this higher bar counts as you.
@@ -385,6 +441,19 @@ final class OnAirMonitor: ObservableObject {
         incoming.start(processes: callProcesses) { [weak self] loud in
             Task { @MainActor in self?.heard(incoming: loud) }
         }
+    }
+
+    private static func defaultInputIsRunning() -> Bool {
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else { return false }
+        var running: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        address.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) == noErr && running != 0
     }
 
     private func heard(mic: Bool? = nil, micStrong strong: Bool? = nil, incoming: Bool? = nil) {
@@ -638,6 +707,7 @@ final class DownloadActivity {
 
     private var timer: Timer?
     private var tracking: String?
+    private var trackingName = "Download"
     private static let partialExtensions: Set<String> = ["crdownload", "download", "part"]
     // The sandbox hands out a link inside the app's container that can't be listed; use the real folder.
     private static let folder = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }
@@ -662,9 +732,20 @@ final class DownloadActivity {
     }
 
     private var polling = false
+    private var ticks = 0
 
     private func poll() {
-        guard Defaults[.downloadProgress], !polling, let folder = Self.folder else { return }
+        guard Defaults[.downloadProgress] else {
+            // Turned off mid-download: don't leave the card behind.
+            if tracking != nil {
+                tracking = nil
+                NotchActivityCenter.shared.remove("download")
+            }
+            return
+        }
+        // Every 2s while a download is on show, every 6s to notice a new one.
+        ticks += 1
+        guard tracking != nil || ticks % 3 == 0, !polling, let folder = Self.folder else { return }
         polling = true
         Task {
             // Off the main thread: the first read waits on the macOS permission prompt.
@@ -689,6 +770,11 @@ final class DownloadActivity {
                 continue
             }
             guard snapshot.name == nil else { continue }
+            // An abandoned partial file is not a download in flight. Safari's is a
+            // folder whose own date doesn't move, so look at what is inside it.
+            let inner = (try? FileManager.default.contentsOfDirectory(at: file, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            let touched = ([file] + inner).compactMap { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate }.max()
+            guard let touched, Date().timeIntervalSince(touched) < 120 else { continue }
             let name = file.deletingPathExtension().lastPathComponent
             // Chrome downloads into "Unconfirmed 12345.crdownload" until it finishes.
             snapshot.name = name.hasPrefix("Unconfirmed") ? "Download" : name
@@ -711,7 +797,9 @@ final class DownloadActivity {
             tracking = nil
             NotchActivityCenter.shared.remove("download")
             // The finished file is whatever just landed; nothing recent means it was cancelled.
-            if let finished = snapshot.newest, Date().timeIntervalSince(snapshot.newestDate) < 6 {
+            // Chrome hides the name until the end, so there the newest file has to do.
+            if let finished = snapshot.newest, Date().timeIntervalSince(snapshot.newestDate) < 6,
+               trackingName == "Download" || finished.lastPathComponent == trackingName {
                 NotchActivityCenter.shared.post(NotchActivity(
                     id: "download-done", icon: "checkmark.circle.fill", tint: .green, text: finished.lastPathComponent, detail: "Done",
                     actionLabel: "Show", action: { NSWorkspace.shared.activateFileViewerSelecting([finished]) }
@@ -720,6 +808,7 @@ final class DownloadActivity {
             return
         }
         tracking = snapshot.path
+        trackingName = name
         NotchActivityCenter.shared.post(NotchActivity(
             id: "download", icon: "arrow.down.circle.fill", tint: .blue, text: name,
             detail: snapshot.fraction.map { "\(Int($0 * 100))%" } ?? snapshot.size, progress: snapshot.fraction, priority: 1
@@ -734,6 +823,8 @@ final class DownloadActivity {
 /// in the middle and the highs towards the corners.
 struct MusicAura: View {
     let shape: NotchShape
+    /// False where the notch itself is hidden (a fullscreen app, a zero-height notch).
+    let visible: Bool
 
     @ObservedObject private var music = MusicManager.shared
     @ObservedObject private var onAir = OnAirMonitor.shared
@@ -787,7 +878,7 @@ struct MusicAura: View {
 
     var body: some View {
         // A notification owns the glow while its banner is up.
-        if enabled, !music.isPlayerIdle, notifications.bannerGlow == nil {
+        if enabled, visible, !music.isPlayerIdle, notifications.bannerGlow == nil {
             // 24 frames a second keeps the flares fluid without drawing at full rate.
             TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !music.isPlaying)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
@@ -875,10 +966,18 @@ final class PointerTracker: ObservableObject {
         update()
     }
 
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        ticker?.invalidate()
+        ticker = nil
+        (target, location, pull) = (nil, nil, 0)
+    }
+
     private func update() {
         let point = NSEvent.mouseLocation
         let near = Defaults[.pointerDroop] && NSScreen.screens.contains { screen in
-            screen.frame.contains(point) && screen.frame.maxY - point.y < Self.reach && abs(point.x - screen.frame.midX) < 420
+            screen.frame.contains(point) && screen.frame.maxY - point.y < Self.reach && abs(point.x - screen.frame.midX) < 320
         }
         target = near ? point : nil
         if near, location == nil { location = point }
@@ -915,6 +1014,8 @@ struct PointerDroop: View {
     /// Closed, and on a display where the closed notch is showing.
     let visible: Bool
     let screenUUID: String?
+    /// The notch as drawn: its side walls sit inside the frame by the top corner radius.
+    let shape: NotchShape
 
     @ObservedObject private var pointer = PointerTracker.shared
     @Default(.pointerDroop) private var enabled
@@ -929,7 +1030,8 @@ struct PointerDroop: View {
                 // The notch sits centred at the top of its screen: map the pointer into this canvas.
                 let notch = CGRect(origin: .zero, size: size).insetBy(dx: Self.margin, dy: Self.margin)
                 let target = CGPoint(x: notch.midX + location.x - screen.frame.midX, y: notch.minY + screen.frame.maxY - location.y)
-                if let droop = Self.droop(from: notch, towards: target, pull: pointer.pull) {
+                let body = notch.insetBy(dx: shape.topCornerRadius, dy: 0)
+                if let droop = Self.droop(from: body, towards: target, pull: pointer.pull, cornerRadius: shape.bottomCornerRadius) {
                     context.fill(droop, with: .color(.black))
                 }
             }
@@ -942,8 +1044,8 @@ struct PointerDroop: View {
     /// outline is one continuous run (down the left side, round the corner, along
     /// the bottom, up the right side), so the droop slides around the corners
     /// instead of stopping at them.
-    static func droop(from notch: CGRect, towards target: CGPoint, pull: CGFloat = 1) -> Path? {
-        let radius = min(10, notch.height / 2)
+    static func droop(from notch: CGRect, towards target: CGPoint, pull: CGFloat = 1, cornerRadius: CGFloat = 14) -> Path? {
+        let radius = min(cornerRadius, notch.height / 2, notch.width / 2)
         let side = notch.height - radius, arc = .pi * radius / 2, bottom = notch.width - 2 * radius
         let total = 2 * side + 2 * arc + bottom
 
@@ -971,12 +1073,18 @@ struct PointerDroop: View {
 
         // The spot on the outline nearest the pointer.
         var centre: CGFloat = 0, distance = CGFloat.infinity
-        for step in 0...160 {
-            let run = total * CGFloat(step) / 160
+        // Inside the notch there is nothing to reach for.
+        guard !notch.contains(target) else { return nil }
+        func consider(_ run: CGFloat) {
             let point = outline(run).point
             let gap = hypot(target.x - point.x, target.y - point.y)
             if gap < distance { (centre, distance) = (run, gap) }
         }
+        let coarse = total / 160
+        for step in 0...160 { consider(coarse * CGFloat(step)) }
+        // A second, fine pass around the best spot, so the peak glides instead of hopping between samples.
+        let best = centre
+        for step in -24...24 { consider(best + coarse * CGFloat(step) / 24) }
         let closeness = max(0, 1 - distance / PointerTracker.reach)
         let strength = closeness * closeness * pull
         // It never touches the pointer: at most 26pt, and never more than 70% of the way.
@@ -996,7 +1104,8 @@ struct PointerDroop: View {
             let run = centre + unit * halfBase
             // Flatten to nothing at the top of the screen, where the outline ends.
             let window = max(0, min(1, (min(run, total - run) - 2) / 10))
-            let height = length * ((1 - share) * mound + share * peak) * window
+            // (1 - unit²) brings the mound to exactly zero at its ends: no ledge.
+            let height = length * ((1 - share) * mound + share * peak) * window * (1 - unit * unit)
             let edge = outline(run)
             path.addLine(to: CGPoint(x: edge.point.x + edge.normal.x * height, y: edge.point.y + edge.normal.y * height))
         }

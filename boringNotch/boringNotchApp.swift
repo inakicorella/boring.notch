@@ -132,6 +132,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Flush debounced shelf persistence to avoid losing recent changes
         ShelfStateViewModel.shared.flushSync()
+        // Hand the macOS screenshot thumbnail back while the notch isn't there to preview (best effort at exit).
+        if Defaults[.screenshotsToShelf] {
+            Task { await XPCHelperClient.shared.setScreenshotThumbnailHidden(false) }
+        }
 
         NotificationCenter.default.removeObserver(self)
         if let observer = screenLockedObserver {
@@ -462,6 +466,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(viewModel)
         )
 
+        viewModel.window = window
         window.orderFrontRegardless()
         NotchSpaceManager.shared.notchSpace.windows.insert(window)
 

@@ -44,7 +44,9 @@ enum ActivityHelpers {
         seenScreenshots = names
 
         var result: [String: Data] = [:]
-        for name in names.subtracting(seen) where !name.hasPrefix(".") {
+        // Screen recordings carry the same tag: only still images are previews.
+        let images: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "gif", "bmp"]
+        for name in names.subtracting(seen) where !name.hasPrefix(".") && images.contains((name as NSString).pathExtension.lowercased()) {
             let url = folder.appendingPathComponent(name)
             // macOS tags its own captures; this skips every other new file.
             guard getxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) >= 0,

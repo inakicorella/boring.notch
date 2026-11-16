@@ -12,17 +12,33 @@ import SwiftUI
 final class QuickTimers {
     static let shared = QuickTimers()
 
-    private struct Running {
+    private struct Running: Codable {
         let label: String
         let start: Date
         let end: Date
     }
 
-    private var running: [Running] = []
+    /// Saved so a timer survives the app restarting.
+    private var running: [Running] = [] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(running), forKey: "quickTimersRunning") }
+    }
     private var ticker: Timer?
     private let activityID = "timer"
 
-    private init() {}
+    private init() {
+        guard let data = UserDefaults.standard.data(forKey: "quickTimersRunning"),
+              let saved = try? JSONDecoder().decode([Running].self, from: data), !saved.isEmpty else { return }
+        running = saved
+        startTicking()
+        refresh()
+    }
+
+    private func startTicking() {
+        guard ticker == nil else { return }
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
 
     /// "10m pasta", "1h30m", "90s tea", "25" (bare number = minutes), "stop".
     /// Returns false when the text isn't a duration.
@@ -37,11 +53,7 @@ final class QuickTimers {
         guard let parsed = Self.parse(text) else { return false }
         let now = Date()
         running.append(Running(label: parsed.label, start: now, end: now.addingTimeInterval(parsed.seconds)))
-        if ticker == nil {
-            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
-            }
-        }
+        startTicking()
         refresh()
         return true
     }
@@ -139,12 +151,16 @@ final class TimerInputPanel: NSPanel, NSWindowDelegate {
         panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         panel.delegate = panel
-        panel.contentView = NSHostingView(rootView: TimerInputView { panel.close() })
+        panel.contentView = NSHostingView(rootView: TimerInputView { [weak panel] in panel?.close() })
         current = panel
         panel.makeKeyAndOrderFront(nil)
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }
+
+    func windowWillClose(_ notification: Notification) {
+        if Self.current === self { Self.current = nil }
+    }
 
     override func cancelOperation(_ sender: Any?) { close() }
 }

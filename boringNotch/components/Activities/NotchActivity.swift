@@ -37,7 +37,7 @@ final class NotchActivityCenter: ObservableObject {
     @Published private(set) var activities: [NotchActivity] = []
     private var expiry: [String: Task<Void, Never>] = [:]
 
-    /// Highest priority; among equals, the most recently posted.
+    /// Highest priority; among equals, the one that joined last (an update keeps its place).
     var current: NotchActivity? {
         activities.enumerated().max { ($0.element.priority, $0.offset) < ($1.element.priority, $1.offset) }?.element
     }
@@ -54,6 +54,7 @@ final class NotchActivityCenter: ObservableObject {
                 activities.append(activity)
             }
         }
+        if activities.count == 1 { MenuBarSpace.shared.refresh() } // it only measures while a card is up
         guard let seconds else { return }
         expiry[activity.id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
@@ -92,7 +93,8 @@ final class MenuBarSpace: ObservableObject {
     }
 
     func refresh() {
-        guard !refreshing, let front = NSWorkspace.shared.frontmostApplication else { return }
+        guard !refreshing, !NotchActivityCenter.shared.activities.isEmpty,
+              let front = NSWorkspace.shared.frontmostApplication else { return }
         refreshing = true
         let pids = NSWorkspace.shared.runningApplications.map { NSNumber(value: $0.processIdentifier) }
         Task {
@@ -190,12 +192,6 @@ struct NotchActivityView: View {
 /// the closed wings, so an activity's action also gets a button in the header.
 struct NotchActivityActionButton: View {
     @ObservedObject private var center = NotchActivityCenter.shared
-
-    /// The header's right side is narrow: while this button shows, the
-    /// timer button steps aside (except for a timer's own Stop, so another can be added).
-    static var isShowing: Bool {
-        NotchActivityCenter.shared.current.map { $0.action != nil && $0.actionLabel != nil && $0.id != "timer" } ?? false
-    }
 
     var body: some View {
         if let activity = center.current, let action = activity.action, let label = activity.actionLabel {

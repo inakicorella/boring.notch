@@ -344,7 +344,8 @@ extension Defaults.Keys {
     static let downloadProgress = Key<Bool>("downloadProgress", default: true)
     static let morningGreeting = Key<Bool>("morningGreeting", default: true)
     static let lastMorningGreeting = Key<String>("lastMorningGreeting", default: "")
-    /// Off by default: these two ask for a new permission (Location / Desktop folder).
+    /// Off by default: these two ask for a new permission (Location / Desktop folder). Some others above
+    /// are on by default and prompt on first use (microphone, Downloads, Calendar).
     static let rainAlerts = Key<Bool>("rainAlerts", default: false)
     static let screenshotsToShelf = Key<Bool>("screenshotsToShelf", default: false)
 

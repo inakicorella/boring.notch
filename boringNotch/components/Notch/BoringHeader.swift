@@ -13,6 +13,7 @@ struct BoringHeader: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var activityCenter = NotchActivityCenter.shared
+    @Default(.quickTimers) private var quickTimers
     @StateObject var tvm = ShelfStateViewModel.shared
     var body: some View {
         HStack(spacing: 0) {
@@ -49,9 +50,10 @@ struct BoringHeader: View {
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else {
                         NotchActivityActionButton()
-                        if Defaults[.quickTimers] && !NotchActivityActionButton.isShowing {
+                        if quickTimers {
                             headerButton("timer") {
-                                TimerInputPanel.show(on: NSScreen.screen(withUUID: coordinator.selectedScreenUUID))
+                                // On the display whose notch was clicked.
+                                TimerInputPanel.show(on: NSScreen.screen(withUUID: vm.screenUUID ?? coordinator.selectedScreenUUID))
                             }
                         }
                         if Defaults[.showMirror] {

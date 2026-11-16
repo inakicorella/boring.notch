@@ -43,6 +43,18 @@ struct ContentView: View {
     @Namespace var albumArtNamespace
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.musicAura) private var musicAura
+    /// The notch and its hover area, in window coordinates.
+    @State private var solidFrame = CGRect.zero
+
+    private var glowing: Bool {
+        notificationsModel.bannerGlow != nil || onAir.glow != nil || onAir.voiceGlow != nil || (musicAura && !musicManager.isPlayerIdle)
+    }
+
+    /// Room beside the notch for an activity card.
+    private var activityRoom: CGFloat {
+        menuBarSpace.freeWing(on: vm.screenUUID.flatMap { NSScreen.screen(withUUID: $0) }, notchWidth: vm.closedNotchSize.width)
+    }
 
     // Use standardized animations from StandardAnimations enum
     private let animationSpring = StandardAnimations.interactive
@@ -154,13 +166,18 @@ struct ContentView: View {
                     .shadow(
                         // The music aura stands in for the plain on-air glow; talking still shows over it.
                         color: notificationsModel.bannerGlow ?? onAir.voiceGlow
-                            ?? (Defaults[.musicAura] && !musicManager.isPlayerIdle ? nil : onAir.glow?.opacity(0.7)) ?? .clear,
+                            ?? (musicAura && !musicManager.isPlayerIdle ? nil : onAir.glow?.opacity(0.7)) ?? .clear,
                         radius: notificationsModel.bannerGlow != nil ? 10 : onAir.outerGlow != nil ? 5 : onAir.voiceGlow != nil ? 13 : 5
                     )
                     .shadow(color: notificationsModel.bannerGlow == nil ? onAir.outerGlow ?? .clear : .clear, radius: 16)
                     // In front of the aura's light, so the droop stays solid black like the notch.
-                    .background { PointerDroop(visible: vm.notchState == .closed && !vm.hideOnClosed, screenUUID: vm.screenUUID) }
-                    .background { MusicAura(shape: currentNotchShape) }
+                    .background { PointerDroop(visible: vm.notchState == .closed && !vm.hideOnClosed, screenUUID: vm.screenUUID, shape: currentNotchShape) }
+                    .background {
+                        MusicAura(
+                            shape: currentNotchShape,
+                            visible: vm.notchState == .open || (!vm.hideOnClosed && !isNotchHeightZero)
+                        )
+                    }
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
                     .opacity((isNotchHeightZero && vm.notchState == .closed) ? 0.01 : 1)
                 
@@ -256,6 +273,21 @@ struct ContentView: View {
                         .fill(Color.black.opacity(0.01))
                         .frame(width: computedChinWidth, height: vm.chinHeight)
                 }
+            }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { solidFrame = $0 }
+        // A window takes clicks wherever it has drawn anything, so a glow would swallow the
+        // ones meant for the menu bar and the app beneath. While one is lit, the window
+        // only accepts the mouse over the notch itself.
+        .task(id: glowing) {
+            guard glowing, let window = vm.window else { return }
+            defer { window.ignoresMouseEvents = false }
+            while !Task.isCancelled {
+                let mouse = NSEvent.mouseLocation
+                let solid = solidFrame.offsetBy(dx: window.frame.minX, dy: 0)
+                let inside = mouse.x >= solid.minX && mouse.x <= solid.maxX && window.frame.maxY - mouse.y <= solid.maxY
+                window.ignoresMouseEvents = !solidFrame.isEmpty && !inside
+                try? await Task.sleep(for: .milliseconds(50))
             }
         }
         .padding(.bottom, 8)
@@ -369,10 +401,11 @@ struct ContentView: View {
                               .onTapGesture {
                                   NotificationCenter.default.post(name: .openAgentsPanel, object: nil)
                               }
-                      } else if let activity = activityCenter.current, vm.notchState == .closed, !vm.hideOnClosed {
+                      } else if let activity = activityCenter.current, vm.notchState == .closed, !vm.hideOnClosed,
+                                activityRoom >= displayClosedNotchHeight - 8 { // no room at all: stay out of the menu bar
                           NotchActivityView(
                               activity: activity, notchWidth: vm.closedNotchSize.width, height: displayClosedNotchHeight,
-                              available: menuBarSpace.freeWing(on: vm.screenUUID.flatMap { NSScreen.screen(withUUID: $0) }, notchWidth: vm.closedNotchSize.width)
+                              available: activityRoom
                           )
                       } else if Defaults[.enableNotificationsNotch]
                                     && Defaults[.notificationLiveActivity]

@@ -27,6 +27,7 @@ class BoringNotchWindow: NSPanel {
         titlebarAppearsTransparent = true
         backgroundColor = .clear
         isMovable = false
+        acceptsMouseMovedEvents = true // the pointer droop follows the mouse over the notch too
         
         collectionBehavior = [
             .fullScreenAuxiliary,

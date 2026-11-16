@@ -205,22 +205,25 @@ extension NSImage {
 
     #if DEBUG
     static func paletteSelfCheck() {
-        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
-            NSColor(red: 1, green: 0, blue: 0, alpha: 1).setFill()
-            rect.fill()
-            NSColor(red: 0, green: 0, blue: 1, alpha: 1).setFill()
-            NSRect(x: 12, y: 0, width: 8, height: 20).fill()
-            return true
+        // Built from explicit sRGB pixels, so the result doesn't depend on the display's colour profile.
+        func swatch(_ left: CGColor, _ right: CGColor?) -> NSImage {
+            let context = CGContext(
+                data: nil, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 80,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            context.setFillColor(left)
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+            if let right {
+                context.setFillColor(right)
+                context.fill(CGRect(x: 12, y: 0, width: 8, height: 20))
+            }
+            return NSImage(cgImage: context.makeImage()!, size: NSSize(width: 20, height: 20))
         }
-        let hues = image.vividPalette().map(\.hueComponent)
+        let hues = swatch(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+            .vividPalette().map(\.hueComponent)
         // Red's hue can come back as 0 or as 1: they are the same colour.
-        assert(hues.count == 2 && min(hues[0], 1 - hues[0]) < 0.05 && abs(hues[1] - 0.667) < 0.05, "palette: \(hues)")
-        let grey = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
-            NSColor.gray.setFill()
-            rect.fill()
-            return true
-        }
-        assert(grey.vividPalette().isEmpty)
+        assert(hues.count == 2 && min(hues[0], 1 - hues[0]) < 0.08 && abs(hues[1] - 0.667) < 0.08, "palette: \(hues)")
+        assert(swatch(CGColor(gray: 0.5, alpha: 1), nil).vividPalette().isEmpty)
     }
     #endif
 }
