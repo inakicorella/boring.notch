@@ -189,7 +189,8 @@ extension NSImage {
             let high = max(red, green, blue), low = min(red, green, blue)
             let saturation = high == 0 ? 0 : (high - low) / high
             guard saturation > 0.25, high > 0.2 else { continue }
-            let bin = min(11, Int(NSColor(red: red, green: green, blue: blue, alpha: 1).hueComponent * 12))
+            // Bins are centred on the primaries, so reds on either side of the hue wrap land together.
+            let bin = Int(NSColor(red: red, green: green, blue: blue, alpha: 1).hueComponent * 12 + 0.5) % 12
             let weight = saturation * high
             bins[bin] = (bins[bin].weight + weight, bins[bin].red + red * weight, bins[bin].green + green * weight, bins[bin].blue + blue * weight)
         }
@@ -212,7 +213,8 @@ extension NSImage {
             return true
         }
         let hues = image.vividPalette().map(\.hueComponent)
-        assert(hues.count == 2 && hues[0] < 0.05 && abs(hues[1] - 0.667) < 0.05, "palette: \(hues)")
+        // Red's hue can come back as 0 or as 1: they are the same colour.
+        assert(hues.count == 2 && min(hues[0], 1 - hues[0]) < 0.05 && abs(hues[1] - 0.667) < 0.05, "palette: \(hues)")
         let grey = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
             NSColor.gray.setFill()
             rect.fill()

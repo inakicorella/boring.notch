@@ -27,6 +27,11 @@ enum ActivitySources {
         QuickTimers.selfCheck()
         LoudGate.selfCheck()
         NSImage.paletteSelfCheck()
+        let notch = CGRect(x: 40, y: 40, width: 200, height: 32)
+        assert(PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 400)) == nil)   // too far: nothing
+        assert(PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 100), pull: 0) == nil)
+        let near = PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 100))!.boundingRect
+        assert(near.maxY > 78 && near.maxY < 100)                                          // reaches down, never to the pointer
         assert(verificationCode(in: "Your code is 482913") == "482913")
         assert(verificationCode(in: "G-123 456 es tu código de verificación") == "123456")
         assert(verificationCode(in: "Lunch at 1230?") == nil)
@@ -39,6 +44,7 @@ enum ActivitySources {
         observeDevices()
 
         DownloadActivity.shared.start()
+        PointerTracker.shared.start()
         every(1) { await pollScreenshots() }
         Task {
             // The notch preview replaces the macOS floating thumbnail; give it back when turned off.
@@ -828,5 +834,175 @@ struct MusicAura: View {
             }
             .transition(.opacity)
         }
+    }
+}
+
+// MARK: - Pointer droop
+
+/// Where the pointer is, but only while it is close to the top middle of a
+/// screen: the rest of the time nothing is published and nothing redraws.
+/// The published position trails the real one a little and the pull builds up
+/// and lets go gradually, so the droop moves like a liquid, not a cursor.
+@MainActor
+final class PointerTracker: ObservableObject {
+    static let shared = PointerTracker()
+    /// How far from the notch the droop starts to wake.
+    static let reach: CGFloat = 220
+
+    /// Screen coordinates, nil when the pointer is nowhere near a notch.
+    @Published private(set) var location: CGPoint?
+    /// 0...1: eases in when the pointer arrives and out when it leaves.
+    @Published private(set) var pull: CGFloat = 0
+
+    private var target: CGPoint?
+    private var monitors: [Any] = []
+    private var ticker: Timer?
+
+    private init() {}
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        let moved: (NSEvent) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved) {
+            monitors.append(monitor)
+        }
+        // Global monitors don't see moves over our own window.
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { moved($0); return $0 }) {
+            monitors.append(monitor)
+        }
+        update()
+    }
+
+    private func update() {
+        let point = NSEvent.mouseLocation
+        let near = Defaults[.pointerDroop] && NSScreen.screens.contains { screen in
+            screen.frame.contains(point) && screen.frame.maxY - point.y < Self.reach && abs(point.x - screen.frame.midX) < 420
+        }
+        target = near ? point : nil
+        if near, location == nil { location = point }
+        guard ticker == nil, location != nil else { return }
+        // Runs only while there is something to settle.
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settle() }
+        }
+    }
+
+    private func settle() {
+        guard let current = location else { return }
+        if let target {
+            location = CGPoint(x: current.x + (target.x - current.x) * 0.22, y: current.y + (target.y - current.y) * 0.22)
+        }
+        pull += ((target == nil ? 0 : 1) - pull) * 0.12
+        let arrived = target.map { hypot($0.x - current.x, $0.y - current.y) < 0.3 } ?? true
+        if target == nil, pull < 0.01 {
+            location = nil
+            pull = 0
+        }
+        if location == nil || (arrived && pull > 0.99) {
+            ticker?.invalidate()
+            ticker = nil
+        }
+    }
+}
+
+/// The closed notch notices the pointer like ferrofluid notices a magnet: the
+/// edge nearest to it first swells into a broad, shallow mound, and as the
+/// pointer comes closer a peak rises out of the mound towards it. Black, so it
+/// reads as the notch itself reaching out.
+struct PointerDroop: View {
+    /// Closed, and on a display where the closed notch is showing.
+    let visible: Bool
+    let screenUUID: String?
+
+    @ObservedObject private var pointer = PointerTracker.shared
+    @Default(.pointerDroop) private var enabled
+
+    /// Room around the notch for the droop to reach into.
+    private static let margin: CGFloat = 40
+
+    var body: some View {
+        if enabled, visible, let location = pointer.location,
+           let screen = screenUUID.flatMap({ NSScreen.screen(withUUID: $0) }) ?? NSScreen.main, screen.frame.contains(location) {
+            Canvas { context, size in
+                // The notch sits centred at the top of its screen: map the pointer into this canvas.
+                let notch = CGRect(origin: .zero, size: size).insetBy(dx: Self.margin, dy: Self.margin)
+                let target = CGPoint(x: notch.midX + location.x - screen.frame.midX, y: notch.minY + screen.frame.maxY - location.y)
+                if let droop = Self.droop(from: notch, towards: target, pull: pointer.pull) {
+                    context.fill(droop, with: .color(.black))
+                }
+            }
+            .padding(-Self.margin)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// The swell on the notch's outline, its peak pulled towards `target`. The
+    /// outline is one continuous run (down the left side, round the corner, along
+    /// the bottom, up the right side), so the droop slides around the corners
+    /// instead of stopping at them.
+    static func droop(from notch: CGRect, towards target: CGPoint, pull: CGFloat = 1) -> Path? {
+        let radius = min(10, notch.height / 2)
+        let side = notch.height - radius, arc = .pi * radius / 2, bottom = notch.width - 2 * radius
+        let total = 2 * side + 2 * arc + bottom
+
+        /// Point on the outline at `run` points from the top-left, and the outward direction there.
+        func outline(_ run: CGFloat) -> (point: CGPoint, normal: CGPoint) {
+            var run = min(max(run, 0), total)
+            if run <= side { return (CGPoint(x: notch.minX, y: notch.minY + run), CGPoint(x: -1, y: 0)) }
+            run -= side
+            if run <= arc {
+                let angle = run / radius
+                let normal = CGPoint(x: -cos(angle), y: sin(angle))
+                return (CGPoint(x: notch.minX + radius + radius * normal.x, y: notch.maxY - radius + radius * normal.y), normal)
+            }
+            run -= arc
+            if run <= bottom { return (CGPoint(x: notch.minX + radius + run, y: notch.maxY), CGPoint(x: 0, y: 1)) }
+            run -= bottom
+            if run <= arc {
+                let angle = run / radius
+                let normal = CGPoint(x: sin(angle), y: cos(angle))
+                return (CGPoint(x: notch.maxX - radius + radius * normal.x, y: notch.maxY - radius + radius * normal.y), normal)
+            }
+            run -= arc
+            return (CGPoint(x: notch.maxX, y: notch.maxY - radius - run), CGPoint(x: 1, y: 0))
+        }
+
+        // The spot on the outline nearest the pointer.
+        var centre: CGFloat = 0, distance = CGFloat.infinity
+        for step in 0...160 {
+            let run = total * CGFloat(step) / 160
+            let point = outline(run).point
+            let gap = hypot(target.x - point.x, target.y - point.y)
+            if gap < distance { (centre, distance) = (run, gap) }
+        }
+        let closeness = max(0, 1 - distance / PointerTracker.reach)
+        let strength = closeness * closeness * pull
+        // It never touches the pointer: at most 26pt, and never more than 70% of the way.
+        let length = min(26 * strength, distance * 0.7)
+        guard length > 0.3 else { return nil }
+
+        let halfBase: CGFloat = 70
+        var path = Path()
+        let start = outline(centre - halfBase)
+        path.move(to: CGPoint(x: start.point.x - start.normal.x * 2, y: start.point.y - start.normal.y * 2))
+        let steps = 72
+        for step in 0...steps {
+            let unit = CGFloat(step) / CGFloat(steps) * 2 - 1            // -1...1 across the base
+            // Far away it is all mound; the peak's share grows as the pointer closes in.
+            let mound = exp(-pow(unit / 0.5, 2)), peak = exp(-pow(unit / 0.16, 2))
+            let share = 0.25 + 0.5 * strength
+            let run = centre + unit * halfBase
+            // Flatten to nothing at the top of the screen, where the outline ends.
+            let window = max(0, min(1, (min(run, total - run) - 2) / 10))
+            let height = length * ((1 - share) * mound + share * peak) * window
+            let edge = outline(run)
+            path.addLine(to: CGPoint(x: edge.point.x + edge.normal.x * height, y: edge.point.y + edge.normal.y * height))
+        }
+        let end = outline(centre + halfBase)
+        path.addLine(to: CGPoint(x: end.point.x - end.normal.x * 2, y: end.point.y - end.normal.y * 2))
+        path.closeSubpath()
+        return path
     }
 }

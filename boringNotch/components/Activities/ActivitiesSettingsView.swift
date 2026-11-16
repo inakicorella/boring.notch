@@ -39,6 +39,12 @@ struct ActivitiesSettings: View {
             }
 
             Section {
+                Defaults.Toggle(key: .pointerDroop) { Text("Stretch the notch towards the pointer as it comes near") }
+            } header: {
+                Text("Pointer")
+            }
+
+            Section {
                 Defaults.Toggle(key: .deviceActivities) { Text("AirPods, drives and displays") }
                 Defaults.Toggle(key: .onAirIndicator) { Text("Glow while the camera or microphone is in use") }
                 Defaults.Toggle(key: .voiceActivityGlow) { Text("Show who is talking: green for you, blue for the call") }

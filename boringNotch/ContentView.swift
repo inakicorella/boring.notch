@@ -158,6 +158,8 @@ struct ContentView: View {
                         radius: notificationsModel.bannerGlow != nil ? 10 : onAir.outerGlow != nil ? 5 : onAir.voiceGlow != nil ? 13 : 5
                     )
                     .shadow(color: notificationsModel.bannerGlow == nil ? onAir.outerGlow ?? .clear : .clear, radius: 16)
+                    // In front of the aura's light, so the droop stays solid black like the notch.
+                    .background { PointerDroop(visible: vm.notchState == .closed && !vm.hideOnClosed, screenUUID: vm.screenUUID) }
                     .background { MusicAura(shape: currentNotchShape) }
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
                     .opacity((isNotchHeightZero && vm.notchState == .closed) ? 0.01 : 1)
