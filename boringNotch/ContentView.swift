@@ -152,10 +152,13 @@ struct ContentView: View {
                     // On-air light: the notch glows while another app has the camera/mic.
                     // It swells while you speak; a notification banner borrows it for its app's colour.
                     .shadow(
-                        color: notificationsModel.bannerGlow ?? onAir.voiceGlow ?? onAir.glow?.opacity(0.7) ?? .clear,
+                        // The music aura stands in for the plain on-air glow; talking still shows over it.
+                        color: notificationsModel.bannerGlow ?? onAir.voiceGlow
+                            ?? (Defaults[.musicAura] && !musicManager.isPlayerIdle ? nil : onAir.glow?.opacity(0.7)) ?? .clear,
                         radius: notificationsModel.bannerGlow != nil ? 10 : onAir.outerGlow != nil ? 5 : onAir.voiceGlow != nil ? 13 : 5
                     )
                     .shadow(color: notificationsModel.bannerGlow == nil ? onAir.outerGlow ?? .clear : .clear, radius: 16)
+                    .background { MusicAura(shape: currentNotchShape) }
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
                     .opacity((isNotchHeightZero && vm.notchState == .closed) ? 0.01 : 1)
                 

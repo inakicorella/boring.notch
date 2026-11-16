@@ -8,6 +8,8 @@ import SwiftUI
 
 struct ActivitiesSettings: View {
     @Default(.meetingCountdown) private var meetingCountdown
+    @Default(.musicAura) private var musicAura
+    @Default(.musicAuraStrength) private var musicAuraStrength
 
     var body: some View {
         Form {
@@ -20,6 +22,20 @@ struct ActivitiesSettings: View {
                 Text("Calendar")
             } footer: {
                 caption("Shows events from the 10 minutes before they start, with a Join button for Zoom, Meet, Teams, Webex and FaceTime links. The mirror peek needs the mirror enabled in Settings → Mirror.")
+            }
+
+            Section {
+                Defaults.Toggle(key: .musicAura) { Text("Glow in the album's colours, moving with the music") }
+                Picker("Strength", selection: $musicAuraStrength) {
+                    Text("Subtle").tag(0)
+                    Text("Normal").tag(1)
+                    Text("Loud").tag(2)
+                }
+                .disabled(!musicAura)
+            } header: {
+                Text("Music aura")
+            } footer: {
+                caption("Listens to the music app's sound to follow the beat (the same audio capture permission as the live waveform). Without it the glow breathes slowly instead. On a call it replaces the plain on-air glow, and the talking colours still show over it.")
             }
 
             Section {

@@ -167,3 +167,58 @@ extension Color {
         return Color(red: Double(red), green: Double(green), blue: Double(blue), opacity: Double(alpha))
     }
 }
+
+extension NSImage {
+    /// Up to `count` vivid colours from the image, most present first: pixels are
+    /// grouped by hue, and each group's colour is pushed bright enough to glow.
+    /// Empty for a greyscale image.
+    func vividPalette(count: Int = 3) -> [NSColor] {
+        let side = 24
+        guard let cgImage = cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return [] }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = context.data else { return [] }
+        let pixels = data.bindMemory(to: UInt8.self, capacity: side * side * 4)
+
+        var bins = [(weight: CGFloat, red: CGFloat, green: CGFloat, blue: CGFloat)](repeating: (0, 0, 0, 0), count: 12)
+        for index in 0..<side * side {
+            let red = CGFloat(pixels[index * 4]) / 255, green = CGFloat(pixels[index * 4 + 1]) / 255, blue = CGFloat(pixels[index * 4 + 2]) / 255
+            let high = max(red, green, blue), low = min(red, green, blue)
+            let saturation = high == 0 ? 0 : (high - low) / high
+            guard saturation > 0.25, high > 0.2 else { continue }
+            let bin = min(11, Int(NSColor(red: red, green: green, blue: blue, alpha: 1).hueComponent * 12))
+            let weight = saturation * high
+            bins[bin] = (bins[bin].weight + weight, bins[bin].red + red * weight, bins[bin].green + green * weight, bins[bin].blue + blue * weight)
+        }
+        let ranked = bins.filter { $0.weight > 0 }.sorted { $0.weight > $1.weight }
+        // A few stray pixels are not a colour of the cover.
+        let floor = (ranked.first?.weight ?? 0) * 0.15
+        return ranked.filter { $0.weight >= floor }.prefix(count).map { bin in
+            let mean = NSColor(red: bin.red / bin.weight, green: bin.green / bin.weight, blue: bin.blue / bin.weight, alpha: 1)
+            return NSColor(hue: mean.hueComponent, saturation: max(mean.saturationComponent, 0.6), brightness: max(mean.brightnessComponent, 0.9), alpha: 1)
+        }
+    }
+
+    #if DEBUG
+    static func paletteSelfCheck() {
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+            NSColor(red: 1, green: 0, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            NSColor(red: 0, green: 0, blue: 1, alpha: 1).setFill()
+            NSRect(x: 12, y: 0, width: 8, height: 20).fill()
+            return true
+        }
+        let hues = image.vividPalette().map(\.hueComponent)
+        assert(hues.count == 2 && hues[0] < 0.05 && abs(hues[1] - 0.667) < 0.05, "palette: \(hues)")
+        let grey = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+            NSColor.gray.setFill()
+            rect.fill()
+            return true
+        }
+        assert(grey.vividPalette().isEmpty)
+    }
+    #endif
+}

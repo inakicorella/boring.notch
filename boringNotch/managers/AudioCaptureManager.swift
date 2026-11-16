@@ -156,9 +156,10 @@ final class AudioCaptureManager: ObservableObject {
 
     private func observeState() {
         let music = MusicManager.shared
-        let enabledPublisher = Defaults.publisher(.realtimeAudioWaveform)
-            .map(\.newValue)
-            .prepend(Defaults[.realtimeAudioWaveform])
+        // The waveform and the music aura both feed on the same levels.
+        let enabledPublisher = Defaults.publisher(keys: .realtimeAudioWaveform, .musicAura, options: [])
+            .map { Defaults[.realtimeAudioWaveform] || Defaults[.musicAura] }
+            .prepend(Defaults[.realtimeAudioWaveform] || Defaults[.musicAura])
             .removeDuplicates()
 
         Publishers.CombineLatest4(

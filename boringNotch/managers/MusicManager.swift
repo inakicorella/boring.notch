@@ -37,6 +37,8 @@ class MusicManager: ObservableObject {
     @Published var isPlayerIdle: Bool = true
     @Published var animations: BoringAnimations = .init()
     @Published var avgColor: NSColor = .white
+    /// The cover's vivid colours, for the music aura. Empty when it has none.
+    @Published var palette: [Color] = []
     @Published var bundleIdentifier: String? = nil
     @Published var audioCaptureBundleIdentifiers: [String] = []
     @Published var songDuration: TimeInterval = 0
@@ -417,6 +419,15 @@ class MusicManager: ObservableObject {
         workItem?.cancel()
         withAnimation(.smooth) {
             self.albumArt = newAlbumArt
+            let art = newAlbumArt
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let colors = art.vividPalette().map { Color(nsColor: $0) }
+                DispatchQueue.main.async {
+                    // Only if this is still the cover on show.
+                    guard let self, self.albumArt === art else { return }
+                    withAnimation(.smooth(duration: 1)) { self.palette = colors }
+                }
+            }
             if Defaults[.coloredSpectrogram] {
                 self.calculateAverageColor()
             }
