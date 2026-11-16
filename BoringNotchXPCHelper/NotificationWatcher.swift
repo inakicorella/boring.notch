@@ -56,9 +56,9 @@ final class NotificationWatcher {
     }
     private static let flagLock = NSLock()
     nonisolated(unsafe) private static var hidden = false
-    /// The window parked right now. It drops out of the window list when its banner
-    /// ends, so it is kept here to be put back.
-    private var parkedWindow: AXUIElement?
+    /// Tells us the instant the banner window appears or is moved back, so it is
+    /// parked before its banner has slid into view; the timer alone left a flash.
+    private var observer: AXObserver?
     private static let parked = CGPoint(x: 30000, y: 30000)
     /// Where the banner window was before it was parked, to put it back.
     private var home = CGPoint.zero
@@ -106,10 +106,8 @@ final class NotificationWatcher {
 
     private func stopLocked() {
         // Bring back any banner that is parked right now.
-        if let appElement, let windows = copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] {
-            for window in windows { park(window, hasBanners: false) }
-        }
-        unparkLeftover()
+        for window in bannerWindows() { park(window, hasBanners: false) }
+        stopObserving()
         isStarted = false
         pollTimer?.cancel()
         pollTimer = nil
@@ -143,7 +141,42 @@ final class NotificationWatcher {
         let pid = ncApp.processIdentifier
         appElement = AXUIElementCreateApplication(pid)
         ncPID = pid
+        observe(pid)
         return true
+    }
+
+    private func observe(_ pid: pid_t) {
+        stopObserving()
+        var created: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, context in
+            guard let context else { return }
+            let watcher = Unmanaged<NotificationWatcher>.fromOpaque(context).takeUnretainedValue()
+            watcher.queue.async { if watcher.isStarted { watcher.scanAndEmit() } }
+        }
+        guard AXObserverCreate(pid, callback, &created) == .success, let created, let appElement else { return }
+        for name in [kAXWindowCreatedNotification, kAXWindowMovedNotification] {
+            AXObserverAddNotification(created, appElement, name as CFString, Unmanaged.passUnretained(self).toOpaque())
+        }
+        observer = created
+        // The helper has no main run loop, so the observer gets a thread of its own.
+        Thread {
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(created), .defaultMode)
+            CFRunLoopRun() // returns once the source is invalidated
+        }.start()
+    }
+
+    private func stopObserving() {
+        if let observer { CFRunLoopSourceInvalidate(AXObserverGetRunLoopSource(observer)) }
+        observer = nil
+    }
+
+    deinit { stopObserving() }
+
+    /// Banners and Notification Center share one window (a system dialog); the
+    /// other windows are desktop widgets and must never be touched.
+    private func bannerWindows() -> [AXUIElement] {
+        guard let appElement else { return [] }
+        return (copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []).filter { str($0, kAXSubroleAttribute) == "AXSystemDialog" }
     }
 
     // MARK: - Reading
@@ -151,16 +184,19 @@ final class NotificationWatcher {
     /// Walk all banner windows, extract notifications, emit unseen ones. Safe to
     /// call repeatedly (idempotent via de-dup).
     private func scanAndEmit() {
-        guard let appElement else { return }
         pruneSeen()
 
-        guard let windows = copyAttr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { return }
-        var showing = false
-        defer { if !showing { unparkLeftover() } } // the banner ended while its window was away
-        for window in windows {
+        for window in bannerWindows() {
+            // The same window is Notification Center itself when it is open: leave it
+            // where it is, and don't mirror its list of old notifications as new ones.
+            if isCenterOpen(window) {
+                park(window, hasBanners: false)
+                continue
+            }
             let groups = notificationGroups(in: window)
-            showing = showing || !groups.isEmpty
-            park(window, hasBanners: !groups.isEmpty)
+            // Once its banner is gone the window stays away while hiding is on: bringing it
+            // back would show the banner's slide-out, and macOS re-places it for the next one.
+            if !groups.isEmpty || !Self.hideBanners { park(window, hasBanners: !groups.isEmpty) }
             for group in groups {
                 guard let observed = parseGroup(group) else { continue }
 
@@ -172,8 +208,7 @@ final class NotificationWatcher {
     }
 
     /// Moves the banner window off-screen (or back). macOS puts the window back in
-    /// place each time it presents a new batch of banners.
-    // shortcut: Notification Center opened at the instant a banner lands may be parked too (reopening it fixes it), upgrade if that is ever seen.
+    /// place each time it presents a new banner, which is what the observer catches.
     private func park(_ window: AXUIElement, hasBanners: Bool) {
         guard let value = copyAttr(window, kAXPositionAttribute) else { return }
         var position = CGPoint.zero
@@ -183,7 +218,6 @@ final class NotificationWatcher {
         let shouldPark = Self.hideBanners && hasBanners && !hasAlert(in: window)
         guard shouldPark != isParked else { return }
         if shouldPark { home = position }
-        parkedWindow = shouldPark ? window : nil
         move(window, to: shouldPark ? Self.parked : home)
     }
 
@@ -194,9 +228,13 @@ final class NotificationWatcher {
         }
     }
 
-    private func unparkLeftover() {
-        if let parkedWindow { move(parkedWindow, to: home) }
-        parkedWindow = nil
+    /// Open, the window gains the list wrapper, the "Notification Center" heading and
+    /// the Edit Widgets button; a window that only carries banners has none of them.
+    private func isCenterOpen(_ element: AXUIElement, depth: Int = 0) -> Bool {
+        if depth > 5 || str(element, kAXSubroleAttribute) == kNotificationBannerSubrole { return false }
+        if str(element, kAXRoleAttribute) == "AXHeading" { return true }
+        if let id = str(element, kAXIdentifierAttribute), id == "AXNotificationListItems" || id == "widget-editor-button" { return true }
+        return (copyAttr(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).contains { isCenterOpen($0, depth: depth + 1) }
     }
 
     private func hasAlert(in element: AXUIElement, depth: Int = 0) -> Bool {
