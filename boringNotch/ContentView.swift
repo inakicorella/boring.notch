@@ -47,10 +47,6 @@ struct ContentView: View {
     /// The notch and its hover area, in window coordinates.
     @State private var solidFrame = CGRect.zero
 
-    private var glowing: Bool {
-        notificationsModel.bannerGlow != nil || onAir.glow != nil || onAir.voiceGlow != nil || (musicAura && !musicManager.isPlayerIdle)
-    }
-
     /// Room beside the notch for an activity card.
     private var activityRoom: CGFloat {
         menuBarSpace.freeWing(on: vm.screenUUID.flatMap { NSScreen.screen(withUUID: $0) }, notchWidth: vm.closedNotchSize.width)
@@ -279,18 +275,29 @@ struct ContentView: View {
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { solidFrame = $0 }
-        // A window takes clicks wherever it has drawn anything, so a glow would swallow the
-        // ones meant for the menu bar and the app beneath. While one is lit, the window
-        // only accepts the mouse over the notch itself.
-        .task(id: glowing) {
-            guard glowing, let window = vm.window else { return }
+        // The notch window takes clicks across its whole frame, even where it is clear, so it
+        // would swallow the tabs and menu bar beneath it. It only accepts the mouse over the
+        // notch itself. Re-checked on every mouse move (drags from other apps included, so a
+        // dropped file still lands) and whenever the notch changes size.
+        .task(id: solidFrame) {
+            guard let window = vm.window else { return }
             defer { window.ignoresMouseEvents = false }
-            while !Task.isCancelled {
+            let moves = AsyncStream<Void> { continuation in
+                let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+                // Global monitors only see moves over other apps' windows; the local one covers ours.
+                let monitors = [
+                    NSEvent.addGlobalMonitorForEvents(matching: mask) { _ in continuation.yield() },
+                    NSEvent.addLocalMonitorForEvents(matching: mask) { continuation.yield(); return $0 },
+                ].compactMap { $0 }
+                continuation.yield()
+                continuation.onTermination = { _ in DispatchQueue.main.async { monitors.forEach(NSEvent.removeMonitor) } }
+            }
+            for await _ in moves {
                 let mouse = NSEvent.mouseLocation
                 let solid = solidFrame.offsetBy(dx: window.frame.minX, dy: 0)
                 let inside = mouse.x >= solid.minX && mouse.x <= solid.maxX && window.frame.maxY - mouse.y <= solid.maxY
-                window.ignoresMouseEvents = !solidFrame.isEmpty && !inside
-                try? await Task.sleep(for: .milliseconds(50))
+                let ignore = !solidFrame.isEmpty && !inside
+                if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }
             }
         }
         .padding(.bottom, 8)

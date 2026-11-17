@@ -155,7 +155,8 @@ final class AgentBridgeServer: @unchecked Sendable {
 
     private func handleClaudePermission(body: Data, sourceApp: String?) async -> HTTPResponse {
         let decision = await AgentsStateViewModel.shared.awaitClaudeDecision(rawBody: body, sourceApp: sourceApp)
-        let json = ClaudeHookResponse.make(decision: decision)
+        // No decision: an empty reply, so the hook prints nothing and Claude Code asks itself.
+        let json = decision.map { ClaudeHookResponse.make(decision: $0) } ?? Data()
         return HTTPResponse(status: 200, contentType: "application/json", body: json)
     }
 

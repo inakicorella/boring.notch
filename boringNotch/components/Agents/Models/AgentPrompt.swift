@@ -120,13 +120,13 @@ final class PendingClaudePrompt: Identifiable, ObservableObject {
     let id: UUID
     let payload: ClaudePermissionPayload
     let createdAt: Date
-    private let continuation: CheckedContinuation<AgentDecision, Never>
+    private let continuation: CheckedContinuation<AgentDecision?, Never>
     private(set) var isResolved = false
 
     init(
         id: UUID = UUID(),
         payload: ClaudePermissionPayload,
-        continuation: CheckedContinuation<AgentDecision, Never>
+        continuation: CheckedContinuation<AgentDecision?, Never>
     ) {
         self.id = id
         self.payload = payload
@@ -134,7 +134,8 @@ final class PendingClaudePrompt: Identifiable, ObservableObject {
         self.continuation = continuation
     }
 
-    func resolve(_ decision: AgentDecision) {
+    /// nil = no answer: Claude Code then asks in its own prompt.
+    func resolve(_ decision: AgentDecision?) {
         guard !isResolved else { return }
         isResolved = true
         continuation.resume(returning: decision)

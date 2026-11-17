@@ -26,8 +26,10 @@ final class QuickTimers {
     private let activityID = "timer"
 
     private init() {
+        // A timer that ran out while the app was closed is dropped quietly, not chimed hours late.
         guard let data = UserDefaults.standard.data(forKey: "quickTimersRunning"),
-              let saved = try? JSONDecoder().decode([Running].self, from: data), !saved.isEmpty else { return }
+              let saved = try? JSONDecoder().decode([Running].self, from: data).filter({ $0.end > Date().addingTimeInterval(-60) }),
+              !saved.isEmpty else { return }
         running = saved
         startTicking()
         refresh()

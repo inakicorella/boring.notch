@@ -46,6 +46,10 @@ class ServiceDelegate: NSObject, NSXPCListenerDelegate {
     }
 }
 
+#if DEBUG
+AgentHooksInstaller.selfCheck()
+#endif
+
 // Create the delegate for the service.
 let delegate = ServiceDelegate()
 

@@ -42,9 +42,9 @@ final class AgentsStateViewModel: ObservableObject {
 
     func stopBridge() {
         AgentBridgeServer.shared.stop()
-        // Resolve any waiting prompts as deny so Claude hooks don't hang
+        // Answer nothing so Claude Code asks in its own prompt: the user never said no.
         for prompt in pendingPrompts {
-            prompt.resolve(.deny)
+            prompt.resolve(nil)
         }
         pendingPrompts.removeAll()
         // bridgeRunning will flip to false via the server's state callback,
@@ -54,13 +54,13 @@ final class AgentsStateViewModel: ObservableObject {
 
     /// `sourceApp` is the bundle id of the terminal/editor Claude Code runs in
     /// (sent by the hook script), or nil for hooks installed before that existed.
-    func awaitClaudeDecision(rawBody: Data, sourceApp: String? = nil) async -> AgentDecision {
+    func awaitClaudeDecision(rawBody: Data, sourceApp: String? = nil) async -> AgentDecision? {
         let payload = (try? JSONDecoder().decode(ClaudePermissionPayload.self, from: rawBody))
             ?? ClaudePermissionPayload(toolName: nil, hookEventName: nil, toolInput: nil, sessionId: nil, cwd: nil)
 
         let promptID = UUID()
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<AgentDecision, Never>) in
+            await withCheckedContinuation { (continuation: CheckedContinuation<AgentDecision?, Never>) in
                 let prompt = PendingClaudePrompt(id: promptID, payload: payload, continuation: continuation)
                 pendingPrompts.insert(prompt, at: 0)
 
@@ -75,7 +75,7 @@ final class AgentsStateViewModel: ObservableObject {
                     try? await Task.sleep(for: .seconds(self?.decisionTimeout ?? 120))
                     guard let self else { return }
                     if let stillPending = self.pendingPrompts.first(where: { $0.id == promptID }), !stillPending.isResolved {
-                        self.resolve(promptID: promptID, decision: .deny)
+                        self.resolve(promptID: promptID, decision: nil)
                     }
                 }
             }
@@ -86,12 +86,12 @@ final class AgentsStateViewModel: ObservableObject {
             // "approval history" until the timeout. resolve() is idempotent and
             // resumes the continuation exactly once.
             Task { @MainActor [weak self] in
-                self?.resolve(promptID: promptID, decision: .deny)
+                self?.resolve(promptID: promptID, decision: nil)
             }
         }
     }
 
-    func resolve(promptID: UUID, decision: AgentDecision) {
+    func resolve(promptID: UUID, decision: AgentDecision?) {
         guard let index = pendingPrompts.firstIndex(where: { $0.id == promptID }) else { return }
         let prompt = pendingPrompts.remove(at: index)
         prompt.resolve(decision)

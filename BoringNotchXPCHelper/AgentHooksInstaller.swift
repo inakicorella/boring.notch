@@ -65,8 +65,12 @@ enum AgentHooksInstaller {
     private static func mergeClaudeSettings(scriptPath: String) throws {
         let settingsURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/settings.json")
-        var root = try readJSONObject(at: settingsURL)
+        try writeJSONObject(merged(claudeSettings: try readJSONObject(at: settingsURL), scriptPath: scriptPath), to: settingsURL)
+    }
 
+    /// The user's Claude Code settings with our PermissionRequest hook in place.
+    static func merged(claudeSettings root: [String: Any], scriptPath: String) -> [String: Any] {
+        var root = root
         var hooks = (root["hooks"] as? [String: Any]) ?? [:]
         var permissionHooks = (hooks["PermissionRequest"] as? [[String: Any]]) ?? []
         // Replace only our own entry; keep any PermissionRequest hooks the user already has.
@@ -77,9 +81,26 @@ enum AgentHooksInstaller {
         permissionHooks.append(["hooks": [["type": "command", "command": scriptPath]]])
         hooks["PermissionRequest"] = permissionHooks
         root["hooks"] = hooks
-
-        try writeJSONObject(root, to: settingsURL)
+        return root
     }
+
+    #if DEBUG
+    /// Runs at helper launch in debug builds: this edits the user's real ~/.claude/settings.json.
+    static func selfCheck() {
+        let ours = "/Users/x/.boring-notch/hooks/claude-permission.sh"
+        let user: [String: Any] = [
+            "model": "opus",
+            "hooks": ["PermissionRequest": [["hooks": [["type": "command", "command": "/usr/local/bin/mine"]]]],
+                      "Stop": [["hooks": [["type": "command", "command": "say done"]]]]]
+        ]
+        let twice = merged(claudeSettings: merged(claudeSettings: user, scriptPath: ours), scriptPath: ours)
+        let hooks = twice["hooks"] as! [String: Any]
+        let commands = (hooks["PermissionRequest"] as! [[String: Any]]).flatMap { ($0["hooks"] as! [[String: Any]]).map { $0["command"] as! String } }
+        assert(commands.filter { $0 == "/usr/local/bin/mine" }.count == 1, "user's own hook kept")
+        assert(commands.filter { $0 == ours }.count == 1, "ours exactly once")
+        assert(twice["model"] as? String == "opus" && hooks["Stop"] != nil, "unrelated settings kept")
+    }
+    #endif
 
     private static func mergeCursorHooks(scriptPath: String) throws {
         let hooksURL = FileManager.default.homeDirectoryForCurrentUser

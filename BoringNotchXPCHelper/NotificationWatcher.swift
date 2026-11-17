@@ -45,8 +45,8 @@ final class NotificationWatcher {
     /// to perform synchronously from any thread.
     private let queue = DispatchQueue(label: "BoringNotchXPCHelper.notificationWatcher")
     private var pollTimer: DispatchSourceTimer?
-    // Fast enough to catch a banner while it is still sliding in, so hiding it isn't a visible flash.
-    private let pollInterval: TimeInterval = 0.2
+    // A safety net and the mirroring pace: hiding relies on the observer, which is instant.
+    private let pollInterval: TimeInterval = 0.6
 
     /// When true, the window holding macOS banners is parked off-screen: the notch
     /// shows them instead, and they still land in Notification Center as usual.
@@ -62,7 +62,6 @@ final class NotificationWatcher {
     private static let parked = CGPoint(x: 30000, y: 30000)
     /// Where the banner window was before it was parked, to put it back.
     private var home = CGPoint.zero
-    private var ticks = 0
 
     /// Signatures with the time last seen on screen. Refreshed every scan, so a
     /// banner that lingers (Alert style) is never re-emitted while it's visible.
@@ -122,9 +121,6 @@ final class NotificationWatcher {
             appElement = nil
             _ = attachToNotificationCenter()
         }
-        // The fast pace only matters for catching a banner to hide; mirroring alone reads every third tick.
-        ticks += 1
-        guard Self.hideBanners || ticks % 3 == 0 else { return }
         scanAndEmit()
     }
 
@@ -194,9 +190,10 @@ final class NotificationWatcher {
                 continue
             }
             let groups = notificationGroups(in: window)
-            // Once its banner is gone the window stays away while hiding is on: bringing it
-            // back would show the banner's slide-out, and macOS re-places it for the next one.
-            if !groups.isEmpty || !Self.hideBanners { park(window, hasBanners: !groups.isEmpty) }
+            // While hiding, the window stays away even when empty (after its banner, or after
+            // Notification Center closed): macOS then moves it back for every new banner, and
+            // that move is what the observer catches before anything shows.
+            park(window, hasBanners: !groups.isEmpty || Self.hideBanners)
             for group in groups {
                 guard let observed = parseGroup(group) else { continue }
 
