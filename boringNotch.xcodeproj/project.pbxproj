@@ -168,6 +168,9 @@
 		F65A4D4A99E30501CA4299E6 /* MeetingCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */; };
 		56B9C063F4AC377077573904 /* QuickTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */; };
 		05CB59A3116E0A3856536E95 /* ActivitySources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */; };
+		D1A0F00000000000000000B1 /* OnAirMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0F00000000000000000A1 /* OnAirMonitor.swift */; };
+		D1A0F00000000000000000B2 /* MusicAura.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0F00000000000000000A2 /* MusicAura.swift */; };
+		D1A0F00000000000000000B3 /* PointerDroop.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0F00000000000000000A3 /* PointerDroop.swift */; };
 		1490B1C7E5FCF122870AFB10 /* ActivitiesSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */; };
 		DED141CBBB73950BF050D01F /* NotificationsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */; };
 		E24142C9B37E84309F4E58A7 /* NotificationsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD54A82A143145F4683E333 /* NotificationsSettingsView.swift */; };
@@ -331,6 +334,9 @@
 		1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetingCountdown.swift; path = boringNotch/components/Activities/MeetingCountdown.swift; sourceTree = SOURCE_ROOT; };
 		EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QuickTimer.swift; path = boringNotch/components/Activities/QuickTimer.swift; sourceTree = SOURCE_ROOT; };
 		2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ActivitySources.swift; path = boringNotch/components/Activities/ActivitySources.swift; sourceTree = SOURCE_ROOT; };
+		D1A0F00000000000000000A1 /* OnAirMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OnAirMonitor.swift; path = boringNotch/components/Activities/OnAirMonitor.swift; sourceTree = SOURCE_ROOT; };
+		D1A0F00000000000000000A2 /* MusicAura.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicAura.swift; path = boringNotch/components/Activities/MusicAura.swift; sourceTree = SOURCE_ROOT; };
+		D1A0F00000000000000000A3 /* PointerDroop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PointerDroop.swift; path = boringNotch/components/Activities/PointerDroop.swift; sourceTree = SOURCE_ROOT; };
 		346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ActivitiesSettingsView.swift; path = boringNotch/components/Activities/ActivitiesSettingsView.swift; sourceTree = SOURCE_ROOT; };
 		4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationsViewModel.swift; path = boringNotch/components/Notifications/ViewModels/NotificationsViewModel.swift; sourceTree = SOURCE_ROOT; };
 		507266DA2C908E2E00A2D00D /* HoverButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverButton.swift; sourceTree = "<group>"; };
@@ -680,6 +686,9 @@
 				1A5E2639B08FA013C1A29FDF /* MeetingCountdown.swift */,
 				EC4CE1BFB3EC3966000B3F42 /* QuickTimer.swift */,
 				2815D5E0CB1FDC0C3D310013 /* ActivitySources.swift */,
+				D1A0F00000000000000000A1 /* OnAirMonitor.swift */,
+				D1A0F00000000000000000A2 /* MusicAura.swift */,
+				D1A0F00000000000000000A3 /* PointerDroop.swift */,
 				346FF6EC06B9DF65136E4612 /* ActivitiesSettingsView.swift */,
 				4AB34D718BC4CB259A0AA990 /* NotificationsViewModel.swift */,
 				54FF40CF9942E733FB2DD72B /* NotificationsView.swift */,
@@ -1218,6 +1227,9 @@
 				F65A4D4A99E30501CA4299E6 /* MeetingCountdown.swift in Sources */,
 				56B9C063F4AC377077573904 /* QuickTimer.swift in Sources */,
 				05CB59A3116E0A3856536E95 /* ActivitySources.swift in Sources */,
+				D1A0F00000000000000000B1 /* OnAirMonitor.swift in Sources */,
+				D1A0F00000000000000000B2 /* MusicAura.swift in Sources */,
+				D1A0F00000000000000000B3 /* PointerDroop.swift in Sources */,
 				1490B1C7E5FCF122870AFB10 /* ActivitiesSettingsView.swift in Sources */,
 				DED141CBBB73950BF050D01F /* NotificationsViewModel.swift in Sources */,
 				B9D4426C8DCA5BFB95B06395 /* NotificationsView.swift in Sources */,
