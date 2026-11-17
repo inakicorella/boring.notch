@@ -37,6 +37,10 @@ enum ActivitySources {
         assert(verificationCode(in: "G-123 456 es tu código de verificación") == "123456")
         assert(verificationCode(in: "Lunch at 1230?") == nil)
         assert(verificationCode(in: "Verify your code before \(Calendar.current.component(.year, from: Date()))") == nil)
+        assert(verificationCode(in: "Card ending 4417: your verification code is 839201") == "839201")
+        assert(verificationCode(in: "Tarjeta terminada en 4417. Tu código es 839201") == "839201")
+        assert(verificationCode(in: "Order 20481 shipped. Use code 551920 to track") == "551920")
+        assert(verificationCode(in: "839201 is your Acme code. Card 4417") == "839201")
         assert(MeetingCountdown.joinURL(in: "Join: https://us02web.zoom.us/j/123?pwd=x.") != nil)
         assert(MeetingCountdown.joinURL(in: "https://example.com/agenda") == nil)
         #endif
@@ -218,12 +222,26 @@ enum ActivitySources {
     static func verificationCode(in text: String) -> String? {
         let keyword = #"code|c[oó]digo|clave|passcode|verif|\bOTP\b|\bPIN\b"#
         let digits = #"(?<![\d.,:/$€])(\d{3}[- ]\d{3}|\d{4,8})(?![.,:/-]?\d)"#
-        guard text.range(of: keyword, options: [.regularExpression, .caseInsensitive]) != nil,
-              let range = text.range(of: digits, options: .regularExpression) else { return nil }
-        let code = text[range].filter(\.isNumber)
+        func matches(_ pattern: String, _ options: NSRegularExpression.Options = []) -> [NSRange] {
+            let regex = try! NSRegularExpression(pattern: pattern, options: options)
+            return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+        }
+        let keywords = matches(keyword, .caseInsensitive)
+        let year = Calendar.current.component(.year, from: Date())
         // "Verify before 2026" is a year, not a code.
-        if code.count == 4, let number = Int(code), abs(number - Calendar.current.component(.year, from: Date())) <= 1 { return nil }
-        return code
+        let candidates = matches(digits).filter { range in
+            let number = Int((text as NSString).substring(with: range).filter(\.isNumber)) ?? 0
+            return !(range.length == 4 && abs(number - year) <= 1)
+        }
+        // "Card ending 4417: your code is 839201": most codes are six digits; among
+        // equals, the code is the number nearest the word.
+        func rank(_ range: NSRange) -> (Int, Int) {
+            let digitCount = (text as NSString).substring(with: range).filter(\.isNumber).count
+            let gap = keywords.map { max($0.location - NSMaxRange(range), range.location - NSMaxRange($0), 0) }.min() ?? .max
+            return (digitCount == 6 ? 0 : 1, gap)
+        }
+        guard !keywords.isEmpty, let best = candidates.min(by: { rank($0) < rank($1) }) else { return nil }
+        return (text as NSString).substring(with: best).filter(\.isNumber)
     }
 
     // MARK: - Screenshots → shelf

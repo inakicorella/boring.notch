@@ -453,7 +453,8 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         DispatchQueue.global(qos: .utility).async { reply(ActivityHelpers.bluetoothDevices()) }
     }
 
-    @objc func setScreenshotThumbnailHidden(_ hidden: Bool) {
+    @objc func setScreenshotThumbnailHidden(_ hidden: Bool, with reply: @escaping () -> Void) {
+        defer { reply() }
         // Remember what the user had, and put exactly that back.
         let capture = UserDefaults(suiteName: "com.apple.screencapture")
         let own = UserDefaults.standard

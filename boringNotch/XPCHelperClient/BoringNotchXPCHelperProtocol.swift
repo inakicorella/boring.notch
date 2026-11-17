@@ -119,7 +119,7 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     /// The first call only takes a baseline and replies empty.
     func newScreenshots(with reply: @escaping ([String: Data]) -> Void)
     /// Turn the macOS floating screenshot thumbnail off (the notch previews instead) or back on.
-    func setScreenshotThumbnailHidden(_ hidden: Bool)
+    func setScreenshotThumbnailHidden(_ hidden: Bool, with reply: @escaping () -> Void)
     /// How far the menu bar is occupied from each edge, in points: the frontmost app's
     /// menus from the left, the status items from the right. -1 = unknown (no Accessibility).
     func menuBarOccupancy(frontPID: Int32, pids: [NSNumber], with reply: @escaping (Double, Double) -> Void)

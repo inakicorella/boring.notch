@@ -132,6 +132,11 @@ final class AgentBridgeServer: @unchecked Sendable {
     }
 
     private func route(_ request: HTTPRequest) async -> HTTPResponse {
+        // Browsers always send Origin and the hook scripts' curl never does: this keeps
+        // web pages (which can reach 127.0.0.1 too) from posting fake prompts.
+        if request.headers["origin"] != nil {
+            return HTTPResponse(status: 403, body: Data("Forbidden".utf8))
+        }
         switch (request.method, request.path) {
         case ("GET", "/health"):
             let body = Data(#"{"ok":true,"service":"boring-notch-agents"}"#.utf8)
@@ -243,6 +248,7 @@ private struct HTTPResponse {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 403: reason = "Forbidden"
         case 404: reason = "Not Found"
         case 413: reason = "Payload Too Large"
         default: reason = "Error"

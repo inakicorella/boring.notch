@@ -399,7 +399,21 @@ final class XPCHelperClient: NSObject {
 
     nonisolated func setScreenshotThumbnailHidden(_ hidden: Bool) async {
         let service = await MainActor.run { ensureRemoteService() }
-        try? await service.withService { $0.setScreenshotThumbnailHidden(hidden) }
+        let _: Void? = try? await service.withContinuation { service, continuation in
+            service.setScreenshotThumbnailHidden(hidden) { continuation.resume() }
+        }
+    }
+
+    /// At quit an async call never leaves: its main-actor hop waits behind the exit.
+    /// So this blocks (at most a second) until the helper has put the thumbnail back.
+    /// shortcut: a crash still leaves it off until the next launch hides it again anyway.
+    @MainActor
+    func restoreScreenshotThumbnailBeforeQuit() {
+        _ = ensureRemoteService()
+        guard let proxy = connection?.remoteObjectProxy as? BoringNotchXPCHelperProtocol else { return }
+        let done = DispatchSemaphore(value: 0)
+        proxy.setScreenshotThumbnailHidden(false) { done.signal() } // replies on the XPC queue, not main
+        _ = done.wait(timeout: .now() + 1)
     }
 
     nonisolated func newScreenshots() async -> [String: Data] {
@@ -442,6 +456,8 @@ final class XPCHelperClient: NSObject {
 
         conn.interruptionHandler = { [weak self] in
             Task { @MainActor in
+                // The helper died and took the stream with it: say so, so the stream restarts.
+                self?.notificationListener?.notificationStreamDidStop("helper restarted")
                 self?.notificationConnection = nil
                 self?.notificationRemoteService = nil
             }

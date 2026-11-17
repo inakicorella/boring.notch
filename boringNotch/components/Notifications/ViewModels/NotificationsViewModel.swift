@@ -168,6 +168,11 @@ final class NotificationsViewModel: ObservableObject {
     fileprivate func handleStreamStopped(_ reason: String?) {
         streamRunning = false
         listener = nil
+        // shortcut: a helper that crashes on every start is retried every 2 s; add a backoff if that ever happens.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.startStreamIfNeeded()
+        }
     }
 }
 
