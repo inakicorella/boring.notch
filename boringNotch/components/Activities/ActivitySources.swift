@@ -27,12 +27,8 @@ enum ActivitySources {
         #if DEBUG
         QuickTimers.selfCheck()
         LoudGate.selfCheck()
+        MeetingRecorder.selfCheck()
         NSImage.paletteSelfCheck()
-        let notch = CGRect(x: 40, y: 40, width: 200, height: 32)
-        assert(PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 400)) == nil)   // too far: nothing
-        assert(PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 100), pull: 0) == nil)
-        let near = PointerDroop.droop(from: notch, towards: CGPoint(x: 140, y: 100))!.boundingRect
-        assert(near.maxY > 78 && near.maxY < 100)                                          // reaches down, never to the pointer
         assert(verificationCode(in: "Your code is 482913") == "482913")
         assert(verificationCode(in: "G-123 456 es tu código de verificación") == "123456")
         assert(verificationCode(in: "Lunch at 1230?") == nil)
@@ -48,15 +44,10 @@ enum ActivitySources {
         _ = QuickTimers.shared // picks up timers that were running before a restart
         MeetingCountdown.shared.start()
         OnAirMonitor.shared.start()
+        MeetingRecorder.shared.start()
         observeDevices()
 
         DownloadActivity.shared.start()
-        Task {
-            // The mouse monitors only exist while the droop is switched on.
-            for await enabled in Defaults.updates(.pointerDroop) {
-                if enabled { PointerTracker.shared.start() } else { PointerTracker.shared.stop() }
-            }
-        }
         Task {
             // Ask for the forecast (and Location) as soon as the toggle goes on, not at the next tick.
             for await enabled in Defaults.updates(.rainAlerts, initial: false) where enabled { rain.check() }

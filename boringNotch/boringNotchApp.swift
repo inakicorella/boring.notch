@@ -132,6 +132,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Flush debounced shelf persistence to avoid losing recent changes
         ShelfStateViewModel.shared.flushSync()
+        MeetingRecorder.shared.stopBeforeQuit()
         // Hand the macOS screenshot thumbnail back while the notch isn't there to preview.
         if Defaults[.screenshotsToShelf] {
             XPCHelperClient.shared.restoreScreenshotThumbnailBeforeQuit()

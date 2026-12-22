@@ -336,11 +336,12 @@ extension Defaults.Keys {
     static let deviceActivities = Key<Bool>("deviceActivities", default: true)
     static let verificationCodePill = Key<Bool>("verificationCodePill", default: true)
     static let onAirIndicator = Key<Bool>("onAirIndicator", default: true)
-    static let pointerDroop = Key<Bool>("pointerDroop", default: true)
     static let musicAura = Key<Bool>("musicAura", default: true)
     /// 0 subtle, 1 normal, 2 loud.
     static let musicAuraStrength = Key<Int>("musicAuraStrength", default: 0)
     static let voiceActivityGlow = Key<Bool>("voiceActivityGlow", default: true)
+    static let recordMeetings = Key<Bool>("recordMeetings", default: true)
+    static let enableRecordingsTab = Key<Bool>("enableRecordingsTab", default: true)
     static let downloadProgress = Key<Bool>("downloadProgress", default: true)
     static let morningGreeting = Key<Bool>("morningGreeting", default: true)
     static let lastMorningGreeting = Key<String>("lastMorningGreeting", default: "")

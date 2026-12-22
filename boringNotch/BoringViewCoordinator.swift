@@ -102,6 +102,7 @@ class BoringViewCoordinator: ObservableObject {
     private var boringShelfCancellable: AnyCancellable?
     private var enableAgentsCancellable: AnyCancellable?
     private var enableNotificationsCancellable: AnyCancellable?
+    private var enableRecordingsCancellable: AnyCancellable?
     private var osdSourceCancellables: [AnyCancellable] = []
 
     private init() {
@@ -195,6 +196,15 @@ class BoringViewCoordinator: ObservableObject {
                         if self.currentView == .agents {
                             self.currentView = .home
                         }
+                    }
+                }
+            }
+        enableRecordingsCancellable = Defaults.publisher(.enableRecordingsTab)
+            .sink { [weak self] change in
+                Task { @MainActor in
+                    guard let self = self else { return }
+                    if !change.newValue && self.currentView == .recordings {
+                        self.currentView = .home
                     }
                 }
             }

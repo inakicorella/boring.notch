@@ -23,6 +23,7 @@ public enum NotchViews {
     case shelf
     case agents
     case notifications
+    case recordings
 }
 
 enum MirrorShapeEnum: String, Defaults.Serializable {

@@ -58,7 +58,7 @@ class BoringNotchSkyLightWindow: NSPanel {
         titlebarAppearsTransparent = true
         backgroundColor = .clear
         isMovable = false
-        acceptsMouseMovedEvents = true // the pointer droop follows the mouse over the notch too
+        acceptsMouseMovedEvents = true // the click-through check in ContentView follows the mouse over the notch too
         level = .mainMenu + 3
         hasShadow = false
         isReleasedWhenClosed = false

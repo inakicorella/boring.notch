@@ -153,9 +153,6 @@ struct ContentView: View {
                             .frame(height: 1)
                             .padding(.horizontal, topCornerRadius)
                     }
-                    // Before the shadows, so the glow wraps the droop too; in front of the aura's
-                    // light, so the droop stays solid black like the notch.
-                    .background { PointerDroop(visible: vm.notchState == .closed && !vm.hideOnClosed, screenUUID: vm.screenUUID, shape: currentNotchShape) }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
                             ? .black.opacity(0.7) : .clear, radius: 6
@@ -172,9 +169,7 @@ struct ContentView: View {
                     .background {
                         MusicAura(
                             shape: currentNotchShape,
-                            visible: vm.notchState == .open || (!vm.hideOnClosed && !isNotchHeightZero),
-                            droops: vm.notchState == .closed && !vm.hideOnClosed,
-                            screenUUID: vm.screenUUID
+                            visible: vm.notchState == .open || (!vm.hideOnClosed && !isNotchHeightZero)
                         )
                     }
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
@@ -520,6 +515,8 @@ struct ContentView: View {
                             AgentsView()
                         case .notifications:
                             NotificationsView()
+                        case .recordings:
+                            RecordingsView()
                         }
                     }
                 }

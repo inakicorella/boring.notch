@@ -21,6 +21,7 @@ struct TabSelectionView: View {
     @Default(.boringShelf) private var boringShelf
     @Default(.enableAgentsNotch) private var enableAgentsNotch
     @Default(.enableNotificationsNotch) private var enableNotificationsNotch
+    @Default(.enableRecordingsTab) private var enableRecordingsTab
     @Namespace var animation
 
     private var visibleTabs: [TabModel] {
@@ -36,13 +37,18 @@ struct TabSelectionView: View {
         if enableNotificationsNotch {
             tabs.append(TabModel(label: "Notifications", icon: "bell.badge", view: .notifications))
         }
+        if enableRecordingsTab {
+            tabs.append(TabModel(label: "Recordings", icon: "waveform", view: .recordings))
+        }
         return tabs
     }
 
     var body: some View {
+        let tabs = visibleTabs
         HStack(spacing: 0) {
-            ForEach(visibleTabs) { tab in
-                    TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
+            ForEach(tabs) { tab in
+                    // Five tabs at full width would run behind the camera notch.
+                    TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view, padding: tabs.count > 4 ? 10.5 : 15) {
                         withAnimation(.smooth) {
                             coordinator.currentView = tab.view
                         }

@@ -18,15 +18,11 @@ struct MusicAura: View {
     let shape: NotchShape
     /// False where the notch itself is hidden (a fullscreen app, a zero-height notch).
     let visible: Bool
-    /// The closed notch can droop towards the pointer; the glow follows it.
-    var droops = false
-    var screenUUID: String? = nil
 
     @ObservedObject private var music = MusicManager.shared
     @ObservedObject private var onAir = OnAirMonitor.shared
     @ObservedObject private var notifications = NotificationsViewModel.shared
     @ObservedObject private var capture = AudioCaptureManager.shared
-    @ObservedObject private var pointer = PointerTracker.shared // redraws with the droop while the music is paused
     @Default(.musicAura) private var enabled
     @Default(.musicAuraStrength) private var strength
 
@@ -86,7 +82,6 @@ struct MusicAura: View {
                 let colors: [Color] = palette.count == 1 ? palette + palette : palette
                 let scale: CGFloat = [0.6, 1, 1.5][min(2, max(0, strength))]
                 let loudness: CGFloat = levels.isEmpty ? 0 : CGFloat(levels.reduce(0, +) / Float(levels.count))
-                let near: PointerDroop.Pointer? = droops ? PointerDroop.pointer(on: screenUUID) : nil
 
                 Canvas { context, size in
                     let rect = CGRect(origin: .zero, size: size).insetBy(dx: Self.margin, dy: Self.margin)
@@ -104,9 +99,6 @@ struct MusicAura: View {
                     context.drawLayer { layer in
                         layer.addFilter(.blur(radius: 5 * scale))
                         layer.fill(shape.path(in: rect.insetBy(dx: -1, dy: -1)), with: shading)
-                        if let near, let droop = PointerDroop.droop(around: rect, shape: shape, pointer: near) {
-                            layer.fill(droop, with: shading)
-                        }
                     }
                     guard !levels.isEmpty else { return }
 
